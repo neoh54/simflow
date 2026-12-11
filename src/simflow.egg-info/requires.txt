@@ -1,0 +1,14 @@
+omegaconf>=2.3
+polars>=1.0
+pyyaml
+packaging
+
+[dev]
+pytest
+
+[notebooks]
+jupyterlab
+matplotlib
+
+[query]
+duckdb

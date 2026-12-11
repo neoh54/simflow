@@ -1,0 +1,257 @@
+"""Planning and executing runs.
+
+plan      : expand study.yaml -> create runs/<group>/<rNNN_label>/ with config.yaml
+            (serial, so run numbers never collide). Existing identical points are reused.
+run_one   : execute one run folder. Workers ONLY write inside their own folder,
+            so it is safe to run many in parallel (e.g. a SLURM array).
+run_study : plan + run all pending + rebuild index.
+
+Inside a run, each stage writes <run>/<stage>/ via a temp folder + rename, and
+ends with STAGE.json {key}. If an identical stage (same key) already exists in
+another run of the same study, it is symlinked instead of recomputed.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import time
+import traceback
+from pathlib import Path
+
+from omegaconf import OmegaConf
+
+from .config import hashed_part, stable_hash, to_plain
+from .env import append_environment_txt, snapshot
+from .study import Pipeline, Stage, Study, load_pipeline
+
+RUN_RE = re.compile(r"^r(\d{3,})_")
+FORMAT_VERSION = 1   # layout of run folders / meta.json; bump on incompatible changes
+
+
+# ------------------------------------------------------------------- helpers
+def _read_json(p: Path, default=None):
+    try:
+        return json.loads(p.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default if default is not None else {}
+
+
+def _write_json(p: Path, obj) -> None:
+    tmp = p.with_suffix(p.suffix + ".tmp")
+    tmp.write_text(json.dumps(obj, indent=2, default=str))
+    tmp.replace(p)
+
+
+def stage_key(stage: Stage, cfg: dict, keys: dict[str, str]) -> str:
+    return stable_hash({"stage": stage.name, "version": stage.version,
+                        "cfg": hashed_part(cfg.get(stage.section)),
+                        "upstream": {u: keys[u] for u in stage.upstream}})
+
+
+def stage_cache(study_dir: Path) -> dict[tuple[str, str], Path]:
+    """(stage, key) -> real (non-symlink) finished stage folder within a study."""
+    cache = {}
+    for sj in (study_dir / "runs").glob("*/*/*/STAGE.json"):
+        d = sj.parent
+        if not d.is_symlink():
+            info = _read_json(sj)
+            cache[(info.get("stage"), info.get("key"))] = d
+    return cache
+
+
+# ---------------------------------------------------------------------- plan
+def plan(study: Study, dry_run: bool = False, group: str | None = None) -> list[dict]:
+    """Returns [{group, label, run_dir, status, new}] for every point of the study."""
+    existing = {}  # config_hash -> run_dir
+    max_n = 0
+    for rd in study.run_dirs():
+        m = RUN_RE.match(rd.name)
+        if m:
+            max_n = max(max_n, int(m.group(1)))
+        h = _read_json(rd / "meta.json").get("config_hash")
+        if h:
+            existing[h] = rd
+    for rd in (study.path / "_trash").glob("*/r*"):     # never reuse a trashed run number
+        if m := RUN_RE.match(rd.name):
+            max_n = max(max_n, int(m.group(1)))
+    out = []
+    for p in study.points():
+        if group and p.group != group:
+            continue
+        if p.config_hash in existing:
+            rd = existing[p.config_hash]
+            out.append({"group": p.group, "label": rd.name, "run_dir": rd, "new": False,
+                        "status": _read_json(rd / "meta.json").get("status", "?")})
+            continue
+        max_n += 1
+        rd = study.runs_dir / p.group / f"r{max_n:03d}_{p.label}"
+        existing[p.config_hash] = rd
+        out.append({"group": p.group, "label": rd.name, "run_dir": rd, "new": True,
+                    "status": "new"})
+        if dry_run:
+            continue
+        rd.mkdir(parents=True)
+        cfg = to_plain(p.cfg)
+        cfg["run"] = {"id": rd.name.split("_")[0], "name": rd.name, "study": study.name,
+                      "group": p.group, "tags": p.tags, "swept": p.swept}
+        OmegaConf.save(OmegaConf.create(cfg), rd / "config.yaml")
+        _write_json(rd / "meta.json", {"format": FORMAT_VERSION, "status": "planned",
+                                       "config_hash": p.config_hash,
+                                       "planned": time.strftime("%Y-%m-%dT%H:%M:%S")})
+    return out
+
+
+def orphans(study: Study) -> list[Path]:
+    """Run folders whose config no longer matches any point of study.yaml."""
+    current = {p.config_hash for p in study.points()}
+    return [rd for rd in study.run_dirs()
+            if _read_json(rd / "meta.json").get("config_hash") not in current]
+
+
+def clean(study: Study, include_done: bool = False, dry_run: bool = False) -> list[Path]:
+    """Move orphaned runs (failed/planned; done too if include_done) to <study>/_trash/.
+    Nothing is deleted; empty _trash yourself when sure."""
+    moved = []
+    for rd in orphans(study):
+        st = _read_json(rd / "meta.json").get("status")
+        if st == "done" and not include_done:
+            continue
+        dst = study.path / "_trash" / rd.relative_to(study.runs_dir)
+        moved.append(rd)
+        if not dry_run:
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            rd.rename(dst)
+    return moved
+
+
+# ------------------------------------------------------------------- execute
+def run_one(run_dir: Path, pipeline: Pipeline | None = None, *, force: tuple[str, ...] = (),
+            cache: dict | None = None, root: Path | None = None, verbose: bool = True) -> str:
+    """Execute (or resume) one run folder that contains config.yaml. Returns final status."""
+    run_dir = Path(run_dir).resolve()
+    study_dir = run_dir.parents[2] if (run_dir.parents[2] / "study.yaml").exists() else None
+    if root is None:
+        from .project import find_root
+        root = find_root(run_dir)
+    if pipeline is None:
+        pipeline = load_pipeline(OmegaConf.load(study_dir / "study.yaml").pipeline, root)
+    if cache is None:
+        cache = stage_cache(study_dir) if study_dir else {}
+
+    cfg_dc = OmegaConf.load(run_dir / "config.yaml")
+    cfg = to_plain(cfg_dc)
+    meta = _read_json(run_dir / "meta.json")
+    meta.update(format=FORMAT_VERSION, status="running", started=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                env=snapshot(root, pipeline.tools), stages={})
+    meta.pop("error", None), meta.pop("failed_stage", None)
+    (run_dir / "error.txt").unlink(missing_ok=True)
+    _write_json(run_dir / "meta.json", meta)
+
+    keys: dict[str, str] = {}
+    t_run = time.time()
+    for st in pipeline.stages:
+        key = stage_key(st, cfg, keys)
+        keys[st.name] = key
+        sdir = run_dir / st.name
+        info = {"key": key}
+        done_here = _read_json(sdir / "STAGE.json").get("key") == key
+        forced = st.name in force or "all" in force
+        if done_here and not forced:
+            info["status"] = "linked" if sdir.is_symlink() else "done"
+        elif (st.name, key) in cache and not forced and cache[(st.name, key)] != sdir:
+            src = cache[(st.name, key)]
+            _remove(sdir)
+            sdir.symlink_to(os.path.relpath(src, sdir.parent), target_is_directory=True)
+            info.update(status="linked", linked_from=str(src.relative_to(study_dir or src.parent)))
+        else:
+            if verbose:
+                print(f"    [{st.name}] running")
+            tmp = run_dir / f".{st.name}.tmp"
+            _remove(tmp)
+            tmp.mkdir()
+            t0 = time.time()
+            try:
+                section = cfg_dc[st.section] if st.section in cfg_dc else OmegaConf.create({})
+                inputs = {u: run_dir / u for u in st.upstream}
+                summary = st.fn(section, inputs, tmp) or {}
+            except Exception:  # noqa: BLE001
+                tb = traceback.format_exc()
+                (run_dir / "error.txt").write_text(f"stage: {st.name}\n\n{tb}")
+                _remove(tmp)
+                info["status"] = "failed"
+                meta["stages"][st.name] = info
+                meta.update(status="failed", failed_stage=st.name,
+                            error=tb.strip().splitlines()[-1],
+                            finished=time.strftime("%Y-%m-%dT%H:%M:%S"))
+                _write_json(run_dir / "meta.json", meta)
+                if verbose:
+                    print(f"    [{st.name}] FAILED: {meta['error']}  -> {run_dir / 'error.txt'}")
+                return "failed"
+            _write_json(tmp / "summary.json", summary)
+            _write_json(tmp / "STAGE.json", {"stage": st.name, "key": key, "version": st.version,
+                                             "duration_s": round(time.time() - t0, 3)})
+            _remove(sdir)
+            tmp.rename(sdir)
+            cache[(st.name, key)] = sdir
+            info.update(status="done", duration_s=round(time.time() - t0, 3))
+        meta["stages"][st.name] = info
+
+    merged = {}
+    for st in pipeline.stages:
+        merged.update(_read_json(run_dir / st.name / "summary.json"))
+    _write_json(run_dir / "summary.json", merged)
+    meta.update(status="done", finished=time.strftime("%Y-%m-%dT%H:%M:%S"),
+                duration_s=round(time.time() - t_run, 3))
+    _write_json(run_dir / "meta.json", meta)
+    return "done"
+
+
+def _remove(p: Path) -> None:
+    if p.is_symlink() or p.is_file():
+        p.unlink()
+    elif p.exists():
+        shutil.rmtree(p)
+
+
+def run_study(study: Study, *, group: str | None = None, force: tuple[str, ...] = (),
+              dry_run: bool = False, retry_failed: bool = True):
+    pl_ = study.pipeline
+    planned = plan(study, dry_run=dry_run, group=group)
+    todo = [p for p in planned
+            if force or p["status"] in ("new", "planned", "running")
+            or (retry_failed and p["status"] == "failed")]
+    n_orph = len(orphans(study))
+    print(f"{study.name}: {len(planned)} points, {len(todo)} to run"
+          + (f"  ({n_orph} orphaned runs not in study.yaml; see `simflow clean`)" if n_orph else ""))
+    if dry_run:
+        for p in planned:
+            print(f"  {p['status']:>8}  {p['group']}/{p['label']}")
+        return None
+    append_environment_txt(study.path, snapshot(study.root, pl_.tools))
+    cache = stage_cache(study.path)
+    for i, p in enumerate(todo, 1):
+        print(f"[{i}/{len(todo)}] {p['group']}/{p['label']}")
+        run_one(p["run_dir"], pl_, force=force, cache=cache, root=study.root)
+    from .index import build_study_index, build_studies_index
+    df = build_study_index(study)
+    build_studies_index(study.root)
+    counts = df.group_by("status").len().sort("status").rows()
+    print("status:", dict(counts))
+    return df
+
+
+# --------------------------------------------------------------- prototyping
+def prototype(study: Study, name: str = "proto", group: str | None = None,
+              overrides: dict | None = None, force: tuple[str, ...] = ()) -> Path:
+    """Run one config into <study>/_scratch/<name>/ (gitignored). Re-running with only
+    solver changes reuses geometry/mesh in that folder. Returns the folder."""
+    cfg = study.compose_group(group, overrides)
+    rd = study.path / "_scratch" / name
+    rd.mkdir(parents=True, exist_ok=True)
+    OmegaConf.save(cfg, rd / "config.yaml")
+    if not (rd / "meta.json").exists():
+        _write_json(rd / "meta.json", {"status": "planned"})
+    run_one(rd, study.pipeline, force=force, cache={}, root=study.root)
+    return rd

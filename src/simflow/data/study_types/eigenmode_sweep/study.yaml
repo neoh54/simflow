@@ -1,0 +1,22 @@
+# Definition of study {{id}}. Description lives in README.md.
+# Paths are relative to the project root. Dotted keys address any config value.
+pipeline: pipelines.eigen:EIGENMODE    # module in this project's pipelines/ folder
+
+base:                                   # one preset per config section
+  geometry: templates/configs/geometry/resonator.yaml
+  mesh: templates/configs/mesh/default.yaml
+  solver: templates/configs/solver/dummy.yaml      # -> palace_eigen.yaml for real runs
+
+overrides: {}                           # applied to every run
+
+run_name: "L{geometry.length}"          # readable part of run folder names (optional)
+
+groups:                                 # one group = one logical design variant
+  - label: A_baseline
+    tags: []
+    overrides: {}
+    # base: {geometry: templates/configs/geometry/other.yaml}   # swap a whole preset
+    sweep:
+      mode: grid                        # grid = all combinations, zip = lockstep
+      params:
+        geometry.length: [2000, 3000, 4000]

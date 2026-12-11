@@ -1,0 +1,8 @@
+# Geometry parameters (units: um). Anything here is hashed into the geometry key.
+width: 10.0
+length: 3000.0
+gap: 6.0
+helium_depth: 1.0
+layers:
+  metal: 1
+  helium_channel: 2

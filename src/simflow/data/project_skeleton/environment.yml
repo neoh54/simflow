@@ -1,0 +1,16 @@
+# Environment this project expects. Shared across projects is fine (e.g. your `zhk` env);
+# this file documents it and lets a cluster / colleague recreate it:
+#   conda env create -f environment.yml && pip install -e <path/to/simflow> --no-deps
+# Refresh from your env with:  conda env export --from-history > environment.yml
+name: zhk
+channels: [conda-forge]
+dependencies:
+  - python>=3.11
+  - omegaconf
+  - polars
+  - pyyaml
+  - packaging
+  - gmsh
+  - python-gmsh
+  - jupyterlab
+  - matplotlib

@@ -1,0 +1,15 @@
+# raw and scratch data (live on disk / data drive, not in git)
+studies/*/runs/
+studies/*/_scratch/
+studies/*/_trash/
+sandbox/**/out/
+# generated indexes (rebuild with `simflow index`); INDEX.md IS committed
+studies/*/runs.parquet
+studies/index.parquet
+# derived data is regenerable; un-ignore if small and you want it versioned
+studies/*/derived/*
+!studies/*/derived/.gitkeep
+studies/*/jobs/*.out
+
+__pycache__/
+.ipynb_checkpoints/

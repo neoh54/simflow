@@ -1,0 +1,163 @@
+"""simflow command line.
+
+Projects
+  simflow init [DIR] --name ChargeQubit --prefix CQ-S   # new project skeleton (default DIR: .)
+  simflow register [DIR]                               # add an existing project to the list
+  simflow projects                                     # list known projects
+
+Studies (run anywhere inside a project)
+  simflow types                                  # study types: project > user > built-in
+  simflow new eigenmode_sweep "resonator gap vs length" --tags resonator,gap
+  simflow list [--all]                           # this project's studies (--all: every project)
+  simflow plan   S012
+  simflow run    S012 [--group A_x] [--force solve] [--dry-run]
+  simflow run-one <run_dir>                      # used by SLURM array tasks
+  simflow status S012
+  simflow index  [S012]
+  simflow slurm  S012
+  simflow clean  S012 [--include-done] [--dry-run]
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+import polars as pl
+
+from . import __version__
+from .index import all_studies, build_studies_index, build_study_index
+from .project import find_root, list_study_types, register_project, registered_projects
+from .runner import plan, run_one, run_study
+from .scaffold import init_project, new_study
+from .study import Study
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="simflow", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"simflow {__version__}")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+
+    p = sub.add_parser("init", help="create a project skeleton")
+    p.add_argument("dir", nargs="?", default=".")
+    p.add_argument("--name", help="project name (default: parent folder name if DIR is 'sim')")
+    p.add_argument("--prefix", default="S", help="study ID prefix, e.g. CQ-S -> CQ-S001")
+    p.add_argument("--no-register", action="store_true")
+
+    p = sub.add_parser("register", help="add an existing project to ~/.config/simflow/projects.toml")
+    p.add_argument("dir", nargs="?", default=".")
+    sub.add_parser("projects", help="list known projects")
+
+    sub.add_parser("types", help="list study types and where they come from")
+    p = sub.add_parser("new", help="create a study from a study type")
+    p.add_argument("type")
+    p.add_argument("title")
+    p.add_argument("--tags", default="")
+
+    p = sub.add_parser("list", help="list studies")
+    p.add_argument("--all", action="store_true", help="all registered projects")
+
+    for name in ("plan", "status", "slurm"):
+        sub.add_parser(name).add_argument("study")
+
+    p = sub.add_parser("run")
+    p.add_argument("study")
+    p.add_argument("--group")
+    p.add_argument("--force", nargs="*", default=[], help="stage names or 'all'")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--no-retry-failed", action="store_true")
+
+    p = sub.add_parser("run-one")
+    p.add_argument("run_dir")
+    p.add_argument("--force", nargs="*", default=[])
+
+    p = sub.add_parser("index")
+    p.add_argument("study", nargs="?")
+
+    p = sub.add_parser("clean", help="move runs no longer in study.yaml to _trash/")
+    p.add_argument("study")
+    p.add_argument("--include-done", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+
+    a = ap.parse_args(argv)
+    pl.Config.set_tbl_rows(60)
+    pl.Config.set_tbl_cols(12)
+    pl.Config.set_fmt_str_lengths(45)
+
+    if a.cmd == "init":
+        target = Path(a.dir).resolve()
+        name = a.name or (target.parent.name if target.name in ("sim", "simulations") else target.name)
+        root = init_project(target, name, a.prefix, register=not a.no_register)
+        print(f"project '{name}' created in {root}\n  next: edit pipelines/, templates/configs/, "
+              f"CONVENTIONS.md, then `simflow new <type> \"<title>\"`")
+    elif a.cmd == "register":
+        print("registered", register_project(find_root(a.dir)))
+    elif a.cmd == "projects":
+        for name, root in registered_projects().items():
+            flag = "" if (root / "simflow.toml").exists() else "   (missing!)"
+            print(f"  {name:25s} {root}{flag}")
+    elif a.cmd == "types":
+        try:
+            root = find_root()
+        except FileNotFoundError:
+            root = None
+        for name, origin in list_study_types(root):
+            print(f"  {name:25s} ({origin})")
+    elif a.cmd == "new":
+        root = find_root()
+        f = new_study(root, a.type, a.title, [t for t in a.tags.split(",") if t])
+        build_studies_index(root)
+        sid = f.name.split("_")[0]
+        print(f"created {f.relative_to(root)}\n  next: edit README.md and study.yaml, "
+              f"prototype in configure.ipynb, then `simflow run {sid}`")
+    elif a.cmd == "list":
+        if a.all:
+            df = all_studies()
+            cols = ["project", "id", "title", "type", "status", "n_done", "n_runs"]
+        else:
+            df = build_studies_index(find_root())
+            cols = ["id", "title", "type", "status", "n_done", "n_runs"]
+        print(df.select(cols) if len(df) else "no studies")
+    elif a.cmd == "plan":
+        for r in plan(Study.open(a.study)):
+            print(f"  {r['status']:>8}  {r['group']}/{r['label']}")
+    elif a.cmd == "run":
+        run_study(Study.open(a.study), group=a.group, force=tuple(a.force),
+                  dry_run=a.dry_run, retry_failed=not a.no_retry_failed)
+    elif a.cmd == "run-one":
+        return 0 if run_one(a.run_dir, force=tuple(a.force)) == "done" else 1
+    elif a.cmd == "status":
+        df = build_study_index(Study.open(a.study))
+        print(df.group_by("group", "status", "current").len().sort("group", "status"))
+        if "error" in df.columns:
+            bad = df.filter(pl.col("status") == "failed")
+            if len(bad):
+                print(bad.select("run", "current", "failed_stage", "error"))
+    elif a.cmd == "index":
+        root = find_root()
+        if a.study:
+            print(build_study_index(Study.open(a.study)))
+        else:
+            from .project import studies_dir
+            for d in sorted(studies_dir(root).glob("*/study.yaml")):
+                build_study_index(Study(d.parent))
+        print(build_studies_index(root))
+    elif a.cmd == "clean":
+        from .runner import clean
+        st = Study.open(a.study)
+        moved = clean(st, include_done=a.include_done, dry_run=a.dry_run)
+        for rd in moved:
+            print(("would move " if a.dry_run else "moved ") + str(rd.relative_to(st.path)))
+        if not a.dry_run:
+            build_study_index(st)
+            build_studies_index(st.root)
+    elif a.cmd == "slurm":
+        from .slurm import write_slurm
+        sh, n = write_slurm(Study.open(a.study))
+        print(f"{n} runs -> {sh}\n  submit with: sbatch {sh}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
