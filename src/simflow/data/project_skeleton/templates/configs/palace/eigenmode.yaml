@@ -1,0 +1,51 @@
+# Palace stage (zeroheliumkit.sim.palace_solve). Everything except "_" keys mirrors
+# Palace's JSON config; ZHK fills in Model.Mesh and Problem.Output. Attributes may use the
+# mesh's group names (zeroheliumkit.palace.palace_groups(mesh_folder) lists them).
+#
+# A STARTING POINT from zeroheliumkit.palace.palace_template("eigenmode"): adapt Domains
+# and Boundaries (port names, PEC surfaces) to your design before running. On a cluster,
+# override in study.yaml: {palace._np: 32, palace._launcher: srun}.
+Problem:
+  Type: Eigenmode
+  Verbose: 2
+Model:
+  L0: 1.0e-06
+Domains:
+  Materials:
+  - Attributes:
+    - VACUUM
+    Permittivity: 1.0
+  - Attributes:
+    - DIELECTRIC
+    Permittivity: 11.45
+    LossTan: 1.0e-06
+  Postprocessing:
+    Energy:
+    - Index: 1
+      Attributes:
+      - DIELECTRIC
+Boundaries:
+  PEC:
+    Attributes:
+    - METAL
+  LumpedPort:
+  - Index: 1
+    R: 50.0
+    Elements:
+    - Attributes:
+      - port1+
+      Direction: +Y
+    - Attributes:
+      - port1-
+      Direction: -Y
+Solver:
+  Order: 2
+  Eigenmode:
+    N: 4
+    Target: 6.0
+    Tol: 1.0e-08
+    Save: 2
+  Linear:
+    Type: Default
+    Tol: 1.0e-08
+    MaxIts: 200

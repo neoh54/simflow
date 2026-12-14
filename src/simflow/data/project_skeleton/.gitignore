@@ -13,3 +13,13 @@ studies/*/jobs/*.out
 
 __pycache__/
 .ipynb_checkpoints/
+# design and tapeout builds are regenerable (and live under data_root if it is set)
+designs/*/build
+designs/*/build/
+designs/index.parquet
+tapeouts/*/build
+tapeouts/*/build/
+tapeouts/index.parquet
+# a released tapeout's fab package (GDS etc.); its release/ folder IS committed
+tapeouts/*/fab
+tapeouts/*/fab/

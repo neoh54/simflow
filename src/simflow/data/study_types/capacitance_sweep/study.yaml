@@ -1,0 +1,23 @@
+# Definition of study {{id}}. Description lives in README.md.
+# Capacitance matrix vs design parameters: design -> mesh -> FreeFEM.
+# Paths are relative to the project root. Dotted keys address any config value.
+pipeline: pipelines.zhk:ELECTROSTATIC
+
+base:                                   # one preset per config section
+  design: templates/configs/design/example_trap.yaml
+  mesh: templates/configs/mesh/example_trap.yaml
+  freefem: templates/configs/freefem/capacitance.yaml
+
+overrides: {}                           # applied to every run, e.g. {freefem.ff_polynomial: 2}
+
+run_name: "r{design.params.radius}_g{design.params.gap}"
+
+groups:                                 # one group = one logical design variant
+  - label: A_sweep
+    tags: []
+    overrides: {}
+    sweep:
+      mode: grid                        # grid = all combinations, zip = lockstep
+      params:
+        design.params.radius: [1.5, 2.0, 2.5]
+        design.params.gap: [1.0]

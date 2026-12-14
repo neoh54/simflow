@@ -18,18 +18,32 @@ import yaml
 from omegaconf import DictConfig, OmegaConf
 
 from .config import compose, expand_sweep, flatten, format_run_label, physics_hash, to_plain
-from .project import activate, find_root, settings, studies_dir
+from .project import activate
+from .records import Record, read_frontmatter
 
 
 # ------------------------------------------------------------------ pipeline
 @dataclass
 class Stage:
-    """fn(cfg_section, inputs: {upstream: Path}, out: Path) -> dict of scalars | None"""
+    """fn(cfg_section, inputs: {upstream: Path}, out: Path) -> dict of scalars | None
+
+    `fingerprint(cfg_section) -> str`, optional: a hash of inputs the config can't see
+    (e.g. the source files of a design builder). It is mixed into the stage key, so
+    editing those files recomputes the stage. A "module:function" string is resolved
+    after the project is activated. Both fn and fingerprint get the section with `_root`
+    (the project root) added; `_` keys are never hashed."""
     name: str
     fn: Callable
     section: str
     upstream: list[str] = field(default_factory=list)
     version: int = 1   # bump when the stage CODE changes in a way that should invalidate results
+    fingerprint: Callable | str | None = None
+
+    def fingerprint_fn(self) -> Callable | None:
+        if isinstance(self.fingerprint, str):
+            mod, _, attr = self.fingerprint.partition(":")
+            return getattr(importlib.import_module(mod), attr)
+        return self.fingerprint
 
 
 @dataclass
@@ -43,7 +57,7 @@ class Pipeline:
 
 
 def load_pipeline(ref: str, root: Path | None = None) -> Pipeline:
-    """'pipelines.eigen:EIGENMODE' -> Pipeline object (project code_paths activated first)"""
+    """'pipelines.zhk:ELECTROSTATIC' -> Pipeline object (project code_paths activated first)"""
     if root is not None:
         activate(root)
     mod, _, attr = ref.partition(":")
@@ -51,18 +65,6 @@ def load_pipeline(ref: str, root: Path | None = None) -> Pipeline:
 
 
 # --------------------------------------------------------------------- study
-def read_frontmatter(readme: Path) -> dict:
-    if not readme.exists():
-        return {}
-    text = readme.read_text()
-    if not text.startswith("---"):
-        return {}
-    _, fm, _ = text.split("---", 2)
-    meta = yaml.safe_load(fm) or {}
-    return {k: (str(v) if not isinstance(v, (list, int, float, bool, type(None))) else v)
-            for k, v in meta.items()}
-
-
 @dataclass
 class Point:
     group: str
@@ -73,39 +75,14 @@ class Point:
     config_hash: str
 
 
-class Study:
+class Study(Record):
+    """A study record: studies/<ID>_<YYYY-MM>_<slug>/ with study.yaml and runs/.
+    `Study.open('S012')` finds it by ID (see records.find_record)."""
+    kind = "study"
+
     def __init__(self, path: Path):
-        self.path = Path(path).resolve()
-        if not (self.path / "study.yaml").exists():
-            raise FileNotFoundError(f"{self.path} has no study.yaml")
-        self.root = find_root(self.path)
+        super().__init__(path)
         activate(self.root)
-
-    @classmethod
-    def open(cls, ref: str | Path = ".") -> "Study":
-        """Path to a study folder, '.', or an ID / ID prefix like 'S012'."""
-        p = Path(ref)
-        if (p / "study.yaml").exists():
-            return cls(p)
-        root = find_root()
-        sdir, prefix = studies_dir(root), settings(root)["id_prefix"]
-        hits = []
-        for pat in (f"{ref}*", f"{prefix}{ref}*", f"*{ref}_*"):   # 'CQ-S012', 'S012'->'CQ-S012', '012'
-            hits = [h for h in sorted(sdir.glob(pat)) if (h / "study.yaml").exists()]
-            if hits:
-                break
-        if len(hits) != 1:
-            raise FileNotFoundError(f"study {ref!r}: {len(hits)} matches {[h.name for h in hits]}")
-        return cls(hits[0])
-
-    # --- descriptors
-    @property
-    def name(self) -> str:
-        return self.path.name
-
-    @property
-    def meta(self) -> dict:
-        return read_frontmatter(self.path / "README.md")
 
     @property
     def definition(self) -> DictConfig:

@@ -1,3 +1,0 @@
-# Toy solver so the template runs anywhere. Swap base.solver to palace_eigen.yaml.
-engine: dummy
-eps_r: 11.45

@@ -1,0 +1,21 @@
+# A process: one fab's layer stack, GDS layer numbers, light rules and deliverables.
+# Designs use the logical layer names; GDS numbers come from here when a GDS is written.
+# Copy this file per fab process (e.g. fabx_nb2026.yaml) and set [designs] default_process.
+name: example
+fab: ""
+layers:                         # logical name -> [GDS layer, datatype]
+  wafer: [0, 0]
+  top:   [1, 0]
+  via:   [3, 0]
+  frame: [10, 0]
+  label: [63, 0]
+rules:                          # light checks (not a DRC), in µm
+  min_feature: {top: 0.5}
+  min_spacing: {top: 0.5}
+deliverables:                   # what the fab wants (used by tapeout releases)
+  cell_names: {charset: "A-Za-z0-9_", max_len: 32}
+  # Names may use {tapeout} (ID), {die} and {project}. Defaults:
+  # gds_name: "{tapeout}_{die}.gds"
+  # top_cell: "{tapeout}_{die}"               # characters outside cell_names.charset -> _
+  # die_list: {name: "{tapeout}_dies.csv", columns: [die, file, top_cell, width_um, height_um, sha256]}
+  # layer_map: {name: "{tapeout}_layers.csv", columns: [name, layer, datatype]}

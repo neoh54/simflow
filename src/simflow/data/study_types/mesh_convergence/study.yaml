@@ -1,19 +1,20 @@
-# Definition of study {{id}}: convergence of results vs mesh size and element order.
-pipeline: pipelines.eigen:EIGENMODE    # module in this project's pipelines/ folder
+# Definition of study {{id}}: convergence of capacitances vs mesh refinement and element
+# order. Pick the cheapest setting within tolerance and use it in later studies' presets.
+pipeline: pipelines.zhk:ELECTROSTATIC
 
 base:
-  geometry: templates/configs/geometry/resonator.yaml
-  mesh: templates/configs/mesh/default.yaml
-  solver: templates/configs/solver/dummy.yaml
+  design: templates/configs/design/example_trap.yaml
+  mesh: templates/configs/mesh/example_trap.yaml
+  freefem: templates/configs/freefem/capacitance.yaml
 
 overrides: {}
 
-run_name: "ms{mesh.max_size}_o{mesh.order}"
+run_name: "sf{mesh.gmsh.size_factor}_p{freefem.ff_polynomial}"
 
 groups:
-  - label: A_mesh-size
+  - label: A_refinement
     sweep:
       mode: grid
       params:
-        mesh.max_size: [100, 50, 25, 12.5]
-        mesh.order: [1, 2]
+        mesh.gmsh.size_factor: [2.0, 1.0, 0.5]   # scales every element size (gmsh MeshSizeFactor)
+        freefem.ff_polynomial: [1, 2]

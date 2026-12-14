@@ -2,10 +2,11 @@
 
 A *project* is any folder containing simflow.toml (e.g. MyProject/sim/). It is never
 installed: when simflow finds it, the folders in `code_paths` are put on sys.path so
-study.yaml can say `pipeline: pipelines.eigen:EIGENMODE`.
+study.yaml can say `pipeline: pipelines.zhk:ELECTROSTATIC`.
 """
 from __future__ import annotations
 
+import importlib
 import os
 import sys
 import tomllib
@@ -25,23 +26,68 @@ def find_root(start: str | Path | None = None) -> Path:
     raise FileNotFoundError(f"no simflow.toml in {p} or its parents (create one with `simflow init`)")
 
 
+KINDS = ("study", "design", "tapeout")   # record kinds, each with its own IDs and folder
+
+
+def derived_prefix(study_prefix: str, kind: str) -> str:
+    """Default ID prefix of a kind from the study prefix: CQ-S -> CQ-D / CQ-T, S -> D / T."""
+    letter = kind[0].upper()
+    if study_prefix.endswith("S"):
+        return study_prefix[:-1] + letter
+    return study_prefix + letter
+
+
 @lru_cache
 def settings(root: Path) -> dict:
     s = tomllib.loads((root / "simflow.toml").read_text())
     s.setdefault("name", root.parent.name if root.name in ("sim", "simulations") else root.name)
     s.setdefault("studies_dir", "studies")
+    s.setdefault("designs_dir", "designs")
+    s.setdefault("tapeouts_dir", "tapeouts")
     s.setdefault("templates_dir", "templates")
-    s.setdefault("id_prefix", "S")
+    # ID prefixes: [ids] study/design/tapeout; the older top-level id_prefix is the study one
+    ids = dict(s.get("ids") or {})
+    ids.setdefault("study", s.get("id_prefix", "S"))
+    for kind in KINDS:
+        ids.setdefault(kind, derived_prefix(ids["study"], kind))
+    if len(set(ids.values())) != len(ids):
+        raise ValueError(f"{root / 'simflow.toml'}: [ids] prefixes must differ, got {ids}")
+    s["ids"] = ids
+    s["id_prefix"] = ids["study"]
     s.setdefault("id_digits", 3)
     s.setdefault("code_paths", ["."])
     s.setdefault("requires", "")
-    s.setdefault("runs_root", "")
+    s.setdefault("data_root", "")   # big data of every record kind: <data_root>/<kind dir>/<folder>
+    s.setdefault("runs_root", "")   # older, studies only: <runs_root>/<project name>/<folder>
     s.setdefault("slurm", {})
     return s
 
 
+def kind_dir(root: Path, kind: str) -> Path:
+    """Folder holding the records of a kind: studies/, designs/, tapeouts/."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown record kind {kind!r}; choose from {KINDS}")
+    return root / settings(root)[f"{kind}s_dir" if kind != "study" else "studies_dir"]
+
+
 def studies_dir(root: Path) -> Path:
-    return root / settings(root)["studies_dir"]
+    return kind_dir(root, "study")
+
+
+def data_dir(root: Path, kind: str, folder_name: str) -> Path | None:
+    """Where a record's big data lives outside the repo, or None (keep it in the record).
+
+    data_root (all kinds): <data_root>/<kind dir name>/<record folder name>
+    runs_root (older, studies only): <runs_root>/<project name>/<record folder name>
+    A relative data_root is relative to the project root."""
+    s = settings(root)
+    if s["data_root"]:
+        base = Path(s["data_root"]).expanduser()
+        base = base if base.is_absolute() else root / base
+        return base / kind_dir(root, kind).name / folder_name
+    if s["runs_root"] and kind == "study":
+        return Path(s["runs_root"]).expanduser() / s["name"] / folder_name
+    return None
 
 
 def templates_dir(root: Path) -> Path:
@@ -56,6 +102,27 @@ def _code_paths(root: Path) -> list[Path]:
     return [(root / cp).resolve() for cp in settings(root)["code_paths"]]
 
 
+def purge_project_modules(root: Path) -> list[str]:
+    """Forget modules imported from the project's code_paths (pipelines, components,
+    designs), so the next import reads the files again. Without this, a long-lived process
+    (a notebook kernel) keeps running edited code in its old version while fingerprints,
+    computed from the files, already see the new one. Installed packages and simflow
+    itself are never purged. Returns the purged module names."""
+    paths = [str(p) for p in _code_paths(Path(root).resolve())]
+    purged = []
+    for name, mod in list(sys.modules.items()):
+        f = getattr(mod, "__file__", None) or ""
+        if (not f or name == "simflow" or name.startswith("simflow.")
+                or "site-packages" in f or "dist-packages" in f):
+            continue
+        f = os.path.abspath(f)
+        if any(f.startswith(p + os.sep) for p in paths):
+            del sys.modules[name]
+            purged.append(name)
+    importlib.invalidate_caches()   # files may have changed within the same mtime tick
+    return purged
+
+
 def activate(root: Path) -> None:
     """Make `root` the current project: its code_paths go first on sys.path, and modules
     imported from another project's code (e.g. its own `pipelines`) are unloaded, so two
@@ -65,14 +132,10 @@ def activate(root: Path) -> None:
     if root == _CURRENT:
         return
     if _CURRENT is not None:
-        foreign = [str(p) for p in _code_paths(_CURRENT)]
-        for p in foreign:
+        for p in map(str, _code_paths(_CURRENT)):
             while p in sys.path:
                 sys.path.remove(p)
-        for name, mod in list(sys.modules.items()):
-            f = getattr(mod, "__file__", None) or ""
-            if f and any(f.startswith(p + os.sep) for p in foreign) and "site-packages" not in f:
-                del sys.modules[name]
+        purge_project_modules(_CURRENT)
     for p in reversed(_code_paths(root)):
         sp = str(p)
         while sp in sys.path:

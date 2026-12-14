@@ -1,7 +1,7 @@
 [project]
 name = "simflow"
-version = "0.3.0"
-description = "Study-first workflow for staged FEM simulations (geometry -> mesh -> solve)"
+version = "0.5.0"
+description = "Records for a chip research project: simulation studies, designs and tapeouts"
 requires-python = ">=3.11"
 dependencies = ["omegaconf>=2.3", "polars>=1.0", "pyyaml", "packaging"]
 
@@ -22,3 +22,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 simflow = ["data/**/*", "data/**/.gitignore", "data/**/.gitkeep"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,4 @@
+# Named parameter sets for build(**params). `base: <variant>` inherits another variant;
+# its own keys win. Refer to a variant as {{id}}:<name>.
+default: {size: 100.0}
+# large: {base: default, size: 200.0}

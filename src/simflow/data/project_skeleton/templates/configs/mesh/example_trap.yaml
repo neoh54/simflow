@@ -1,0 +1,18 @@
+# Mesh stage (zeroheliumkit.sim.gmsh_mesh). Layers and anchors by name, from the design.
+# A small, fast example mesh: NOT converged (capacitances move by ~10% between P1 and P2
+# and between refinements). Run a mesh_convergence study before trusting numbers.
+extrude:                       # gmsh volumes, in this order; physical ids follow it
+  wafer:  {layer: wafer, z_base: -5, height: 5,   physical_name: DIELECTRIC}
+  metal:  {layer: top,   z_base: 0,  height: 0.1, physical_name: METAL}
+  vacuum: {layer: wafer, z_base: 0,  height: 8,   physical_name: VACUUM, cut: [metal]}
+pecs:                          # electrodes: the polygon of `layer` containing anchor `at`
+  trap: {layer: top, at: trap, volume: metal}
+  gnd:  {layer: top, at: gnd,  volume: metal}
+gmsh:
+  dim: 3
+  size_factor: 1.0             # scales every element size: the knob for convergence studies
+  fields:
+    Box:                       # refine around the trap: VIn inside the box, VOut outside
+      - {Thickness: 4, VIn: 1.0, VOut: 4.0, box: [-5, 5, -5, 5, -2, 3]}
+# Sweep a list entry with its index: mesh.gmsh.fields.Box.0.VIn
+# size_min / size_max (optional) clamp every element size.

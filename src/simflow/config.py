@@ -21,10 +21,16 @@ def stable_hash(obj, n: int = 10) -> str:
     return hashlib.sha1(s.encode()).hexdigest()[:n]
 
 
+HASHED_PRIVATE = ("_source",)   # which frozen code a released design reference builds from
+
+
 def hashed_part(section) -> dict:
     """Top-level keys starting with '_' (e.g. _np, _executable) are execution
-    details: stored in config.yaml but never part of any hash."""
-    return {k: v for k, v in (section or {}).items() if not str(k).startswith("_")}
+    details: stored in config.yaml but never part of any hash. Except `_source` (set by a
+    released design reference): it names the frozen code, so the same params built from a
+    release and from the live design stay separate runs."""
+    return {k: v for k, v in (section or {}).items()
+            if not str(k).startswith("_") or k in HASHED_PRIVATE}
 
 
 def physics_hash(cfg: dict, sections: list[str]) -> str:
@@ -32,11 +38,17 @@ def physics_hash(cfg: dict, sections: list[str]) -> str:
 
 
 def compose(root: Path, base: dict, *override_dicts: dict) -> DictConfig:
-    """base = {section: path relative to project root}; overrides use dotted keys."""
+    """base = {section: path relative to project root}; overrides use dotted keys.
+    Sections with `ref:` (a design or a released placement) are resolved last, so a ref
+    can be overridden or swept (see refs.py)."""
     cfg = OmegaConf.create({sec: OmegaConf.load(root / path) for sec, path in base.items()})
     for ov in override_dicts:
         for k, v in (ov or {}).items():
             OmegaConf.update(cfg, k, v, force_add=True)
+    plain = to_plain(cfg)
+    if any(isinstance(v, dict) and "ref" in v for v in plain.values()):
+        from .refs import resolve_refs
+        cfg = OmegaConf.create(resolve_refs(root, plain))
     return cfg
 
 
@@ -82,8 +94,9 @@ def _fmt(v) -> str:
 def format_run_label(template: str | None, swept: dict, cfg_flat: dict) -> str:
     """'L{geometry.length}_ms{mesh.max_size}' -> 'L2000_ms50'.
     Default: last key component + value of each swept param."""
-    if template:
-        label = re.sub(r"\{([^{}]+)\}", lambda m: _fmt(cfg_flat.get(m.group(1), "NA")), template)
+    if template:   # swept keys first: they may address list entries (mesh.gmsh.fields.Box.0.VIn)
+        label = re.sub(r"\{([^{}]+)\}",
+                       lambda m: _fmt(swept.get(m.group(1), cfg_flat.get(m.group(1), "NA"))), template)
     elif swept:
         label = "_".join(f"{k.split('.')[-1]}{_fmt(v)}" for k, v in swept.items())
     else:
