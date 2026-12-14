@@ -23,3 +23,7 @@ cpus_per_task = 1
 max_parallel = 20
 setup = "source ~/miniforge3/etc/profile.d/conda.sh && conda activate fem"
 extra = []                      # e.g. ["--partition=cpu", "--mem=32G"]
+
+[designs]
+backend = "zeroheliumkit.sim:layout_backend"   # does all geometry; simflow never imports it
+default_process = "example"                     # assets/processes/example.yaml: GDS layers for design builds

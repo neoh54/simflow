@@ -105,6 +105,12 @@ def build_index(root: Path, kind: str = "study") -> pl.DataFrame:
     rows = []
     for d in record_dirs(root, kind):
         row = _record_row(d)
+        if kind == "design":
+            try:
+                from .design import Design
+                row["variants"] = ",".join(Design(d).variants())
+            except ValueError as e:          # a broken variants.yaml shouldn't hide the record
+                row["variants"] = f"(error: {e})"
         if kind == "study":
             statuses = [json.loads(m.read_text()).get("status")
                         for m in d.glob("runs/*/*/meta.json")]
@@ -133,7 +139,7 @@ _MD_EXTRA = {   # kind -> [(header, row -> text)]
     "study": [("Type", lambda r: r.get("type", "")),
               ("Runs (done/failed/total)", lambda r: f"{r['n_done']}/{r['n_failed']}/{r['n_runs']}")],
     "design": [("Parent", lambda r: r.get("parent", "")),
-               ("Process", lambda r: r.get("process", ""))],
+               ("Variants", lambda r: r.get("variants", "").replace(",", ", "))],
     "tapeout": [("Process", lambda r: r.get("process", "")),
                 ("Fab", lambda r: r.get("fab", ""))],
 }

@@ -5,6 +5,12 @@ Projects
   simflow register [DIR]                               # add an existing project to the list
   simflow projects                                     # list known projects
 
+Designs
+  simflow design new "charge qubit v3" [--tags a,b]
+  simflow design fork D005 "charge qubit v4"     # copies design.py + variants.yaml, sets parent
+  simflow design build D007 [variant ...] [--process fabx_nb2026] [--no-preview]
+  simflow processes                              # assets/processes/*.yaml, validated
+
 Studies (run anywhere inside a project)
   simflow types                                  # study types: project > user > built-in
   simflow new eigenmode_sweep "resonator gap vs length" --tags resonator,gap
@@ -54,6 +60,22 @@ def main(argv=None) -> int:
     p.add_argument("type")
     p.add_argument("title")
     p.add_argument("--tags", default="")
+
+    p = sub.add_parser("design", help="design records: new, fork, build")
+    dsub = p.add_subparsers(dest="design_cmd", required=True)
+    q = dsub.add_parser("new")
+    q.add_argument("title")
+    q.add_argument("--tags", default="")
+    q = dsub.add_parser("fork")
+    q.add_argument("design")
+    q.add_argument("title")
+    q.add_argument("--tags", default="")
+    q = dsub.add_parser("build")
+    q.add_argument("design")
+    q.add_argument("variants", nargs="*")
+    q.add_argument("--process")
+    q.add_argument("--no-preview", action="store_true")
+    sub.add_parser("processes", help="list and validate assets/processes/*.yaml")
 
     p = sub.add_parser("list", help="list studies, designs or tapeouts")
     p.add_argument("--kind", default="study", choices=["study", "design", "tapeout"])
@@ -112,11 +134,48 @@ def main(argv=None) -> int:
         sid = f.name.split("_")[0]
         print(f"created {f.relative_to(root)}\n  next: edit README.md and study.yaml, "
               f"prototype in configure.ipynb, then `simflow run {sid}`")
+    elif a.cmd == "design":
+        from .design import Design, fork_design, new_design
+        root = find_root()
+        tags = [t for t in getattr(a, "tags", "").split(",") if t]
+        if a.design_cmd in ("new", "fork"):
+            d = (new_design(root, a.title, tags) if a.design_cmd == "new"
+                 else fork_design(root, a.design, a.title, tags))
+            build_index(root, "design")
+            print(f"created {d.path.relative_to(root)}"
+                  + (f" (from {d.meta.get('parent')})" if a.design_cmd == "fork" else "")
+                  + f"\n  next: edit design.py and variants.yaml, then `simflow design build {d.id}`")
+        else:
+            d = Design.open(a.design, root)
+            rec = d.build(a.variants or None, a.process, preview=not a.no_preview)
+            print(f"{d.id}: built with process {rec['process']['name']} -> {d.build_dir}")
+            for v, e in rec["variants"].items():
+                if not a.variants or v in a.variants:
+                    n = len(e.get("violations") or [])
+                    print(f"  {v:20s} {e['gds']}  sha256 {e['sha256'][:12]}"
+                          + (f"  {n} rule violation(s), see build.yaml" if n else ""))
+    elif a.cmd == "processes":
+        from .layout import design_settings, load_process, process_names
+        root = find_root()
+        names = process_names(root)
+        default = design_settings(root)["default_process"]
+        bad = 0
+        for n in names:
+            try:
+                p = load_process(root, n)
+                print(f"  {n:20s} {p.fab or '-':12s} {len(p.layers)} layers"
+                      + ("   (default)" if n == default else ""))
+            except ValueError as e:
+                bad += 1
+                print(f"  {n:20s} INVALID: {e}")
+        if not names:
+            print("no processes in assets/processes/")
+        return 1 if bad else 0
     elif a.cmd == "list":
         df = all_records(a.kind) if a.all else build_index(find_root(), a.kind)
         cols = (["project"] if a.all else []) + ["id", "title"] + {
             "study": ["type", "status", "n_done", "n_runs"],
-            "design": ["status", "parent", "process"],
+            "design": ["status", "parent", "variants"],
             "tapeout": ["status", "process", "fab"]}[a.kind]
         print(df.select([c for c in cols if c in df.columns]) if len(df)
               else f"no {a.kind if a.kind != 'study' else 'studie'}s")

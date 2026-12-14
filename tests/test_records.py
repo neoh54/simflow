@@ -55,14 +55,15 @@ def _design(root, title):
 
 def test_ids_per_kind(root):
     assert settings(root)["ids"] == {"study": "CQ-S", "design": "CQ-D", "tapeout": "CQ-T"}
-    assert next_id(root, "study") == "CQ-S001" and next_id(root, "design") == "CQ-D001"
+    example, = record_dirs(root, "design")                # the skeleton's example design
+    assert example.name.startswith("CQ-D001_")
+    assert next_id(root, "study") == "CQ-S001" and next_id(root, "design") == "CQ-D002"
     d1, d2 = _design(root, "Trap A"), _design(root, "Trap B")
-    assert [d.name.split("_")[0] for d in (d1, d2)] == ["CQ-D001", "CQ-D002"]
+    assert [d.name.split("_")[0] for d in (d1, d2)] == ["CQ-D002", "CQ-D003"]
     assert next_id(root, "study") == "CQ-S001"            # kinds count separately
     (d2 / "design.py").unlink()                           # no longer a record ...
-    assert next_id(root, "design") == "CQ-D003"           # ... but its ID is never reused
-    assert record_dirs(root, "design") == [d1]
-    assert not any(p.name == "example_trap" for p in record_dirs(root, "design"))
+    assert next_id(root, "design") == "CQ-D004"           # ... but its ID is never reused
+    assert record_dirs(root, "design") == [example, d1]
 
 
 def test_ids_table_and_clashes(root):
@@ -113,22 +114,22 @@ def test_data_root_and_runs_root_alias(root, tmp_path):
 
 
 def test_indexes_per_kind(root, capsys):
-    assert len(build_index(root, "design")) == 0
-    assert not (root / "designs" / "INDEX.md").exists()   # nothing to list: nothing written
+    assert len(build_index(root, "tapeout")) == 0
+    assert not (root / "tapeouts").exists()               # nothing to list: nothing written
     _design(root, "Trap A")
     df = build_index(root, "design")
-    assert df.select("id", "parent", "process").row(0) == ("CQ-D001", "CQ-D001", "nb_v2")
+    assert df.select("id", "parent", "process").row(1) == ("CQ-D002", "CQ-D001", "nb_v2")
     md = (root / "designs" / "INDEX.md").read_text()
-    assert "| Parent | Process |" in md and "[CQ-D001](CQ-D001_" in md
+    assert "| Parent | Variants |" in md and "[CQ-D002](CQ-D002_" in md
 
     new_study(root, "toy_sweep", "a study")
     assert main(["list", "--kind", "design"]) == 0
     out = capsys.readouterr().out
-    assert "CQ-D001" in out and "CQ-S001" not in out
+    assert "CQ-D002" in out and "CQ-S001" not in out
     assert main(["list"]) == 0
     assert "CQ-S001" in capsys.readouterr().out
     assert main(["list", "--kind", "tapeout"]) == 0
     assert "no tapeouts" in capsys.readouterr().out
     assert main(["index"]) == 0
-    assert "design: 1 record(s)" in capsys.readouterr().out
+    assert "design: 2 record(s)" in capsys.readouterr().out
     assert (root / "studies" / "INDEX.md").exists()

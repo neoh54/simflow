@@ -25,6 +25,12 @@ def init_project(target: Path, name: str, id_prefix: str = "S", register: bool =
     fill(target, {"{{project}}": name, "{{prefix}}": id_prefix,
                   "{{created}}": time.strftime("%Y-%m-%d")})
     settings.cache_clear()
+    # the example design becomes design record 001; presets refer to its folder
+    example = target / "designs" / "_example_trap"
+    if example.is_dir():
+        folder = new_record(target, "design", example, "example trap")
+        shutil.rmtree(example)
+        fill(target / "templates", {"{{example_design}}": folder.relative_to(target).as_posix()})
     if register:
         register_project(target)
     return target

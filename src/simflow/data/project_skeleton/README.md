@@ -18,18 +18,20 @@ the workflow.
 ## What's here
 
 ```
-simflow.toml           project settings (name, ID prefix, code_paths, runs_root, SLURM)
+simflow.toml           project settings (name, ID prefixes, code_paths, data_root, SLURM,
+                       layout backend and default process)
 environment.yml        the env this project expects (can be shared with other projects)
 CONVENTIONS.md         units, layers, naming — read before writing configs
 pipelines/             which stages, in which order (study.yaml -> pipelines.zhk:ELECTROSTATIC)
   zhk.py                 ELECTROSTATIC (FreeFEM) and EIGENMODE (Palace), from zeroheliumkit.sim
   toy.py                 fake physics, for learning and tests
-designs/               design builders: designs/<name>/design.py with build(**params)
+designs/               design records: <ID>_<date>_<slug>/ with design.py (build(**params)),
+                       variants.yaml, design.ipynb, build/ (GDS + previews) + INDEX.md
 components/            project-specific reusable cells, imported by designs
 templates/
   configs/             presets per config section: design/ mesh/ freefem/ palace/ toy/
   study_types/         project-specific study types (override user / built-in ones)
-assets/                read-only shared inputs
+assets/                read-only shared inputs; processes/<name>.yaml: a fab's GDS layers and rules
 studies/               one folder per study (README, study.yaml, notebooks, runs/, …) + INDEX.md
 notebooks/             cross-study comparisons
 sandbox/               exploration that isn't a study yet
@@ -42,7 +44,9 @@ tests/                 regression: small known cases through the real pipelines
 |---|---|
 | generic run/caching/indexing logic | `simflow` (engine repo) |
 | a stage several projects use (meshing, FreeFEM/Palace runners, parsers) | ZeroHeliumKit (`zeroheliumkit.sim`) |
-| a design | `designs/<name>/design.py` |
+| a design | `simflow design new "title"` → `designs/<ID>_…/design.py` |
+| a structural change to a design | `simflow design fork <ID> "title"` (a new ID, `parent` set) |
+| a fab's layer numbers and rules | `assets/processes/<name>.yaml` |
 | a cell several designs of this project use | `components/` |
 | a stage or tweak only this project needs | `pipelines/` here |
 | parameter values | `templates/configs/` (presets) and `study.yaml` (per study) |

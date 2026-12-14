@@ -10,9 +10,10 @@ from .runner import clean, orphans, plan, prototype, run_one, run_study
 from .index import (all_records, all_runs, all_studies, build_index, build_studies_index,
                     build_study_index)
 from .records import Record, Ref, parse_ref
+from .design import Design
 from .project import find_root
 from .env import run_cmd_logged as run_cmd
 
 __all__ = ["Pipeline", "Stage", "Study", "clean", "orphans", "plan", "prototype", "run_one",
-           "run_study", "Record", "Ref", "parse_ref", "all_records", "all_runs", "all_studies", "build_index", "build_studies_index", "build_study_index",
+           "run_study", "Design", "Record", "Ref", "parse_ref", "all_records", "all_runs", "all_studies", "build_index", "build_studies_index", "build_study_index",
            "find_root", "run_cmd", "__version__"]

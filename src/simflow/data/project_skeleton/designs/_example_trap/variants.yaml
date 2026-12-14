@@ -1,0 +1,4 @@
+# Named parameter sets for build(**params); `base: <variant>` inherits another variant.
+# The capacitance studies use the same values from templates/configs/design/example_trap.yaml.
+default: {radius: 2.0, gap: 1.0, size: 20.0}
+wide_gap: {base: default, gap: 2.0}

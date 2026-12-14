@@ -57,6 +57,11 @@ doesn't say.
   config's `fingerprint_files` (relative to the builder's folder).
 - Bump `Stage(version=...)` when a stage's code in `pipelines/` changes its results;
   finished runs are then rerun from that stage on.
+- Designs use logical layer names (`top`, `wafer`, ...) only; GDS layer numbers come from
+  a process file in `assets/processes/` when a GDS is written. A layer missing from the
+  process is an error.
+- `design.py` is pure: no file writes, no globals; the same params give the same layout.
+  Fork a design (`simflow design fork`) for a structural change you'll want to compare.
 - Don't set `layer_map` in simulation design configs: it changes the design stage's key
   and reruns meshes and solves for nothing.
 - A failed stage keeps its partial outputs and logs in `<run>/.<stage>.failed/`.

@@ -3,7 +3,7 @@
 # (components/), are fingerprinted: editing them reruns design, mesh and solve.
 # Data files the code reads are not seen; list them in fingerprint_files (relative to the
 # builder's folder).
-builder: designs/example_trap/design.py:build
+builder: {{example_design}}/design.py:build
 params:
   radius: 2.0      # um
   gap: 1.0
