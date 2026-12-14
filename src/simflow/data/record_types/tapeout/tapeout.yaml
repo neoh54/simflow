@@ -1,0 +1,15 @@
+# Dies of {{id}}. Each die: a frame (builder + params) and placements of design variants.
+# A placement puts the design's `anchor` at `at` (um, die coordinates; lower-left = 0, 0)
+# after mirroring (about x, through the anchor) and rotating `rot` degrees counter-clockwise.
+process: {{process}}             # assets/processes/<name>.yaml: GDS layers, rules, cell names
+margin: 5                      # keep-out around each placed footprint (um)
+footprint: bbox                # how footprints are drawn for the checks: bbox | hull | exact
+
+dies:
+  A:
+    # "dies.py:..." is this folder's dies.py; {ref} becomes {{id}}-A
+    frame: {builder: "dies.py:frame_std",
+            params: {size: [300, 300], lane: 20, marker_size: 20, label: "{ref}", label_height: 15}}
+    place:
+      t1: {design: {{design_prefix}}001, variant: default,  anchor: trap, at: [100, 150]}
+      t2: {design: {{design_prefix}}001, variant: wide_gap, anchor: trap, at: [200, 150], rot: 90}

@@ -11,6 +11,11 @@ Designs
   simflow design build D007 [variant ...] [--process fabx_nb2026] [--no-preview]
   simflow processes                              # assets/processes/*.yaml, validated
 
+Tapeouts
+  simflow tapeout new "fab run 12" [--process fabx_nb2026] [--tags a,b]
+  simflow tapeout check T003 [die ...]           # every problem, nothing written
+  simflow tapeout build T003 [die ...] [--process ...] [--no-preview]
+
 Studies (run anywhere inside a project)
   simflow types                                  # study types: project > user > built-in
   simflow new eigenmode_sweep "resonator gap vs length" --tags resonator,gap
@@ -76,6 +81,20 @@ def main(argv=None) -> int:
     q.add_argument("--process")
     q.add_argument("--no-preview", action="store_true")
     sub.add_parser("processes", help="list and validate assets/processes/*.yaml")
+
+    p = sub.add_parser("tapeout", help="tapeout records: new, check, build")
+    tsub = p.add_subparsers(dest="tapeout_cmd", required=True)
+    q = tsub.add_parser("new")
+    q.add_argument("title")
+    q.add_argument("--process", default="")
+    q.add_argument("--tags", default="")
+    for name in ("check", "build"):
+        q = tsub.add_parser(name)
+        q.add_argument("tapeout")
+        q.add_argument("dies", nargs="*")
+        q.add_argument("--process")
+        if name == "build":
+            q.add_argument("--no-preview", action="store_true")
 
     p = sub.add_parser("list", help="list studies, designs or tapeouts")
     p.add_argument("--kind", default="study", choices=["study", "design", "tapeout"])
@@ -154,6 +173,32 @@ def main(argv=None) -> int:
                     n = len(e.get("violations") or [])
                     print(f"  {v:20s} {e['gds']}  sha256 {e['sha256'][:12]}"
                           + (f"  {n} rule violation(s), see build.yaml" if n else ""))
+    elif a.cmd == "tapeout":
+        from .tapeout import Tapeout, TapeoutError, new_tapeout
+        root = find_root()
+        if a.tapeout_cmd == "new":
+            t = new_tapeout(root, a.title, [x for x in a.tags.split(",") if x], a.process)
+            build_index(root, "tapeout")
+            print(f"created {t.path.relative_to(root)}\n  next: edit tapeout.yaml and dies.py, "
+                  f"then `simflow tapeout check {t.id}`")
+            return 0
+        t = Tapeout.open(a.tapeout, root)
+        if a.tapeout_cmd == "check":
+            problems = t.check(a.dies or None, a.process)
+            print(f"{t.id}: " + ("fine" if not problems else f"{len(problems)} problem(s)"))
+            for m in problems:
+                print(f"  - {m}")
+            return 1 if problems else 0
+        try:
+            rec = t.build(a.dies or None, a.process, preview=not a.no_preview)
+        except TapeoutError as e:
+            print(e)
+            return 1
+        print(f"{t.id}: built with process {rec['process']['name']} -> {t.build_dir}")
+        for d, e in rec["dies"].items():
+            if not a.dies or d in a.dies:
+                print(f"  {d:6s} {e['gds']:10s} top cell {e['top_cell']}, "
+                      f"{len(e['placements'])} placement(s), sha256 {e['sha256'][:12]}")
     elif a.cmd == "processes":
         from .layout import design_settings, load_process, process_names
         root = find_root()

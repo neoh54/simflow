@@ -62,6 +62,13 @@ doesn't say.
   process is an error.
 - `design.py` is pure: no file writes, no globals; the same params give the same layout.
   Fork a design (`simflow design fork`) for a structural change you'll want to compare.
+- Tapeouts: die coordinates in µm with the lower-left corner at (0, 0). A placement puts
+  a design's named anchor at `at`, after mirroring and rotating about that anchor, so a
+  design that grows keeps its port where it was placed. Place by meaningful anchors
+  (`port1`, `center`), never by raw polygon coordinates.
+- References: a die is `<tapeout ID>-<die>` (`CQ-T003-A`), a placement
+  `<tapeout ID>-<die>/<name>` (`CQ-T003-A/q1`), a variant `<design ID>:<variant>`. Never
+  rename dies or placements once a tapeout is released.
 - Don't set `layer_map` in simulation design configs: it changes the design stage's key
   and reruns meshes and solves for nothing.
 - A failed stage keeps its partial outputs and logs in `<run>/.<stage>.failed/`.

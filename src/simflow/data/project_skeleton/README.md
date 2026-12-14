@@ -27,6 +27,8 @@ pipelines/             which stages, in which order (study.yaml -> pipelines.zhk
   toy.py                 fake physics, for learning and tests
 designs/               design records: <ID>_<date>_<slug>/ with design.py (build(**params)),
                        variants.yaml, design.ipynb, build/ (GDS + previews) + INDEX.md
+tapeouts/              tapeout records: <ID>_<date>_<slug>/ with tapeout.yaml (dies: frame +
+                       placements), dies.py (frame builders), build/ (GDS + previews) + INDEX.md
 components/            project-specific reusable cells, imported by designs
 templates/
   configs/             presets per config section: design/ mesh/ freefem/ palace/ toy/
@@ -47,6 +49,8 @@ tests/                 regression: small known cases through the real pipelines
 | a design | `simflow design new "title"` → `designs/<ID>_…/design.py` |
 | a structural change to a design | `simflow design fork <ID> "title"` (a new ID, `parent` set) |
 | a fab's layer numbers and rules | `assets/processes/<name>.yaml` |
+| dies for a fab run | `simflow tapeout new "title"` → `tapeouts/<ID>_…/tapeout.yaml` |
+| a die frame several tapeouts use | `components/` (builder `"components.frames:frame_std"`) |
 | a cell several designs of this project use | `components/` |
 | a stage or tweak only this project needs | `pipelines/` here |
 | parameter values | `templates/configs/` (presets) and `study.yaml` (per study) |
