@@ -27,7 +27,6 @@ tapeout.yaml:
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import time
@@ -38,8 +37,8 @@ import yaml
 
 from .design import Design, VariantError
 from .layout import Process, backend_versions, cell_name, load_backend, load_process
-from .project import PKG_DATA, purge_project_modules, settings, templates_dir, user_dir
-from .records import Record, find_record, id_prefix, link_data, new_record
+from .project import purge_project_modules, settings
+from .records import Record, _plain, _sha256, find_record, id_prefix, link_data, new_record, record_template
 
 DIE_NAME = re.compile(r"^[A-Za-z0-9]+$")            # CQ-T003-A
 PLACEMENT_NAME = re.compile(r"^[A-Za-z0-9_]+$")     # CQ-T003-A/q1, and a GDS cell namespace
@@ -252,18 +251,6 @@ def top_cell_name(tapeout_id: str, die: str, policy: dict | None,
 
 
 # --------------------------------------------------------------------- record
-def _sha256(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
-
-
-def _plain(x):
-    if isinstance(x, dict):
-        return {str(k): _plain(v) for k, v in x.items()}
-    if isinstance(x, (list, tuple)):
-        return [_plain(v) for v in x]
-    return x.item() if hasattr(x, "item") else x
-
-
 @dataclass
 class BuiltDie:
     name: str
@@ -445,20 +432,11 @@ class Tapeout(Record):
 
 
 # ------------------------------------------------------------------------ new
-def tapeout_template(root: Path) -> Path:
-    for d in (templates_dir(root) / "record_types" / "tapeout",
-              user_dir() / "record_types" / "tapeout",
-              PKG_DATA / "record_types" / "tapeout"):
-        if (d / "tapeout.yaml").exists():
-            return d
-    raise FileNotFoundError("no tapeout template")   # pragma: no cover
-
-
 def new_tapeout(root: Path, title: str, tags: list[str] | None = None,
                 process: str = "") -> Tapeout:
     from .layout import design_settings
     process = process or design_settings(root)["default_process"] or "example"
-    folder = new_record(root, "tapeout", tapeout_template(root), title,
+    folder = new_record(root, "tapeout", record_template(root, "tapeout"), title,
                         {"{{tags}}": ", ".join(tags or []), "{{process}}": process,
                          "{{design_prefix}}": id_prefix(root, "design")})
     return Tapeout(folder)

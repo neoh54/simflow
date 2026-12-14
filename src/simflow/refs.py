@@ -30,16 +30,9 @@ class RefError(ValueError):
     pass
 
 
-def _merge(a: dict, b: dict) -> dict:
-    out = dict(a)
-    for k, v in b.items():
-        out[k] = _merge(out[k], v) if isinstance(v, dict) and isinstance(out.get(k), dict) else v
-    return out
-
-
 def resolve_section(root: Path, section: dict, where: str = "") -> dict:
     """A section with `ref:` -> builder/params/_ref(/_source). Other keys are kept."""
-    from .design import Design, VariantError
+    from .design import Design, VariantError, _merge
 
     sec = dict(section)
     raw = sec.pop("ref")

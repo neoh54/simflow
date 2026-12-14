@@ -22,7 +22,6 @@ backend `diff` of 0 on every layer.
 from __future__ import annotations
 
 import csv
-import hashlib
 import importlib.util
 import os
 import shutil
@@ -39,8 +38,8 @@ from . import __version__
 from .env import git_info, source_commit
 from .layout import load_backend
 from .project import activate, purge_project_modules, settings
-from .records import link_data, set_frontmatter
-from .tapeout import Tapeout, TapeoutError, _plain
+from .records import _plain, _sha256, link_data, set_frontmatter
+from .tapeout import Tapeout, TapeoutError
 
 SKIP_DIRS = {"build", "fab", "release", "__pycache__", ".ipynb_checkpoints", "_trash"}
 SKIP_SUFFIXES = {".ipynb", ".pyc"}
@@ -48,10 +47,6 @@ SKIP_SUFFIXES = {".ipynb", ".pyc"}
 
 class ReleaseError(RuntimeError):
     pass
-
-
-def _sha256(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 def _git(root: Path, *args) -> str:

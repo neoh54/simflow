@@ -13,7 +13,6 @@ records, IDs and files.
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import shutil
@@ -23,8 +22,8 @@ from pathlib import Path
 import yaml
 
 from .layout import Process, backend_versions, cell_name, load_backend, load_process
-from .project import PKG_DATA, purge_project_modules, templates_dir, user_dir
-from .records import Record, find_record, link_data, new_record
+from .project import purge_project_modules
+from .records import Record, _plain, _sha256, find_record, link_data, new_record, record_template
 
 VARIANT_NAME = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]*$")
 STATUSES = ("draft", "active", "obsolete", "abandoned")
@@ -70,9 +69,6 @@ def resolve_variants(raw: dict, source: str = "variants.yaml") -> dict[str, dict
 
     return {str(n): resolve(n, []) for n in raw}
 
-
-def _sha256(p: Path) -> str:
-    return hashlib.sha256(p.read_bytes()).hexdigest()
 
 
 class Design(Record):
@@ -156,31 +152,10 @@ class Design(Record):
         return record
 
 
-def _plain(x):
-    """YAML-safe copy of a backend value (tuples, numpy numbers -> lists, floats)."""
-    if isinstance(x, dict):
-        return {str(k): _plain(v) for k, v in x.items()}
-    if isinstance(x, (list, tuple)):
-        return [_plain(v) for v in x]
-    if hasattr(x, "item"):
-        return x.item()
-    return x
-
-
 # ---------------------------------------------------------------- new / fork
-def design_template(root: Path) -> Path:
-    """The design record template: project > user > built-in."""
-    for d in (templates_dir(root) / "record_types" / "design",
-              user_dir() / "record_types" / "design",
-              PKG_DATA / "record_types" / "design"):
-        if (d / "design.py").exists():
-            return d
-    raise FileNotFoundError("no design template")   # pragma: no cover
-
-
 def new_design(root: Path, title: str, tags: list[str] | None = None,
                parent: str = "") -> Design:
-    folder = new_record(root, "design", design_template(root), title,
+    folder = new_record(root, "design", record_template(root, "design"), title,
                         {"{{tags}}": ", ".join(tags or []), "{{parent}}": parent})
     return Design(folder)
 

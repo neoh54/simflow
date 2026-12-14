@@ -16,6 +16,7 @@ Every record kind works the same way:
 """
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 import time
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import yaml
 
-from .project import KINDS, data_dir, find_root, kind_dir, settings
+from .project import KINDS, PKG_DATA, data_dir, find_root, kind_dir, settings, templates_dir, user_dir
 
 MARKERS = {"study": "study.yaml", "design": "design.py", "tapeout": "tapeout.yaml"}
 
@@ -245,6 +246,28 @@ def new_record(root: Path, kind: str, template: Path, title: str,
     return folder
 
 
+def record_template(root: Path, kind: str) -> Path:
+    """A design/tapeout record template: project > user > built-in."""
+    for base in (templates_dir(root), user_dir(), PKG_DATA):
+        d = base / "record_types" / kind
+        if (d / MARKERS[kind]).exists():
+            return d
+    raise FileNotFoundError(f"no {kind} template")   # pragma: no cover
+
+
+def _sha256(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+
+
+def _plain(x):
+    """YAML-safe copy of a backend value (tuples, numpy numbers -> lists, floats)."""
+    if isinstance(x, dict):
+        return {str(k): _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    return x.item() if hasattr(x, "item") else x
+
+
 def link_data(root: Path, kind: str, folder: Path, name: str, legacy_runs: bool = False) -> Path:
     """Make <folder>/<name> (e.g. runs/, build/) a folder, or, with data_root set, a symlink
     to <data_root>/<kind dir>/<folder name>/<name>. `legacy_runs`: with only the older
@@ -264,4 +287,5 @@ def link_data(root: Path, kind: str, folder: Path, name: str, legacy_runs: bool 
 
 
 __all__ = ["KINDS", "MARKERS", "Record", "Ref", "fill", "find_record", "id_prefix", "link_data",
-           "new_record", "next_id", "parse_ref", "read_frontmatter", "record_dirs", "slugify"]
+           "new_record", "next_id", "parse_ref", "read_frontmatter", "record_dirs", "record_template",
+           "slugify"]
