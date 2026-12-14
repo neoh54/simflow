@@ -18,7 +18,8 @@ import yaml
 from omegaconf import DictConfig, OmegaConf
 
 from .config import compose, expand_sweep, flatten, format_run_label, physics_hash, to_plain
-from .project import activate, find_root, settings, studies_dir
+from .project import activate
+from .records import Record, read_frontmatter
 
 
 # ------------------------------------------------------------------ pipeline
@@ -64,18 +65,6 @@ def load_pipeline(ref: str, root: Path | None = None) -> Pipeline:
 
 
 # --------------------------------------------------------------------- study
-def read_frontmatter(readme: Path) -> dict:
-    if not readme.exists():
-        return {}
-    text = readme.read_text()
-    if not text.startswith("---"):
-        return {}
-    _, fm, _ = text.split("---", 2)
-    meta = yaml.safe_load(fm) or {}
-    return {k: (str(v) if not isinstance(v, (list, int, float, bool, type(None))) else v)
-            for k, v in meta.items()}
-
-
 @dataclass
 class Point:
     group: str
@@ -86,39 +75,14 @@ class Point:
     config_hash: str
 
 
-class Study:
+class Study(Record):
+    """A study record: studies/<ID>_<YYYY-MM>_<slug>/ with study.yaml and runs/.
+    `Study.open('S012')` finds it by ID (see records.find_record)."""
+    kind = "study"
+
     def __init__(self, path: Path):
-        self.path = Path(path).resolve()
-        if not (self.path / "study.yaml").exists():
-            raise FileNotFoundError(f"{self.path} has no study.yaml")
-        self.root = find_root(self.path)
+        super().__init__(path)
         activate(self.root)
-
-    @classmethod
-    def open(cls, ref: str | Path = ".") -> "Study":
-        """Path to a study folder, '.', or an ID / ID prefix like 'S012'."""
-        p = Path(ref)
-        if (p / "study.yaml").exists():
-            return cls(p)
-        root = find_root()
-        sdir, prefix = studies_dir(root), settings(root)["id_prefix"]
-        hits = []
-        for pat in (f"{ref}*", f"{prefix}{ref}*", f"*{ref}_*"):   # 'CQ-S012', 'S012'->'CQ-S012', '012'
-            hits = [h for h in sorted(sdir.glob(pat)) if (h / "study.yaml").exists()]
-            if hits:
-                break
-        if len(hits) != 1:
-            raise FileNotFoundError(f"study {ref!r}: {len(hits)} matches {[h.name for h in hits]}")
-        return cls(hits[0])
-
-    # --- descriptors
-    @property
-    def name(self) -> str:
-        return self.path.name
-
-    @property
-    def meta(self) -> dict:
-        return read_frontmatter(self.path / "README.md")
 
     @property
     def definition(self) -> DictConfig:

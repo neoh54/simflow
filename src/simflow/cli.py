@@ -8,12 +8,12 @@ Projects
 Studies (run anywhere inside a project)
   simflow types                                  # study types: project > user > built-in
   simflow new eigenmode_sweep "resonator gap vs length" --tags resonator,gap
-  simflow list [--all]                           # this project's studies (--all: every project)
+  simflow list [--kind design|tapeout] [--all]   # this project's studies (--all: every project)
   simflow plan   S012
   simflow run    S012 [--group A_x] [--force solve] [--dry-run]
   simflow run-one <run_dir>                      # used by SLURM array tasks
   simflow status S012
-  simflow index  [S012]
+  simflow index  [S012]                          # no ID: every study, then every kind's INDEX.md
   simflow slurm  S012
   simflow clean  S012 [--include-done] [--dry-run]
 """
@@ -26,7 +26,7 @@ from pathlib import Path
 import polars as pl
 
 from . import __version__
-from .index import all_studies, build_studies_index, build_study_index
+from .index import all_records, build_index, build_indexes, build_studies_index, build_study_index
 from .project import find_root, list_study_types, register_project, registered_projects
 from .runner import plan, run_one, run_study
 from .scaffold import init_project, new_study
@@ -55,7 +55,8 @@ def main(argv=None) -> int:
     p.add_argument("title")
     p.add_argument("--tags", default="")
 
-    p = sub.add_parser("list", help="list studies")
+    p = sub.add_parser("list", help="list studies, designs or tapeouts")
+    p.add_argument("--kind", default="study", choices=["study", "design", "tapeout"])
     p.add_argument("--all", action="store_true", help="all registered projects")
 
     for name in ("plan", "status", "slurm"):
@@ -112,13 +113,13 @@ def main(argv=None) -> int:
         print(f"created {f.relative_to(root)}\n  next: edit README.md and study.yaml, "
               f"prototype in configure.ipynb, then `simflow run {sid}`")
     elif a.cmd == "list":
-        if a.all:
-            df = all_studies()
-            cols = ["project", "id", "title", "type", "status", "n_done", "n_runs"]
-        else:
-            df = build_studies_index(find_root())
-            cols = ["id", "title", "type", "status", "n_done", "n_runs"]
-        print(df.select(cols) if len(df) else "no studies")
+        df = all_records(a.kind) if a.all else build_index(find_root(), a.kind)
+        cols = (["project"] if a.all else []) + ["id", "title"] + {
+            "study": ["type", "status", "n_done", "n_runs"],
+            "design": ["status", "parent", "process"],
+            "tapeout": ["status", "process", "fab"]}[a.kind]
+        print(df.select([c for c in cols if c in df.columns]) if len(df)
+              else f"no {a.kind if a.kind != 'study' else 'studie'}s")
     elif a.cmd == "plan":
         for r in plan(Study.open(a.study)):
             print(f"  {r['status']:>8}  {r['group']}/{r['label']}")
@@ -142,6 +143,10 @@ def main(argv=None) -> int:
             from .project import studies_dir
             for d in sorted(studies_dir(root).glob("*/study.yaml")):
                 build_study_index(Study(d.parent))
+            for kind, df in build_indexes(root).items():
+                if len(df):
+                    print(f"{kind}: {len(df)} record(s)")
+            return 0
         print(build_studies_index(root))
     elif a.cmd == "clean":
         from .runner import clean

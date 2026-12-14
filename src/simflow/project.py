@@ -26,23 +26,68 @@ def find_root(start: str | Path | None = None) -> Path:
     raise FileNotFoundError(f"no simflow.toml in {p} or its parents (create one with `simflow init`)")
 
 
+KINDS = ("study", "design", "tapeout")   # record kinds, each with its own IDs and folder
+
+
+def derived_prefix(study_prefix: str, kind: str) -> str:
+    """Default ID prefix of a kind from the study prefix: CQ-S -> CQ-D / CQ-T, S -> D / T."""
+    letter = kind[0].upper()
+    if study_prefix.endswith("S"):
+        return study_prefix[:-1] + letter
+    return study_prefix + letter
+
+
 @lru_cache
 def settings(root: Path) -> dict:
     s = tomllib.loads((root / "simflow.toml").read_text())
     s.setdefault("name", root.parent.name if root.name in ("sim", "simulations") else root.name)
     s.setdefault("studies_dir", "studies")
+    s.setdefault("designs_dir", "designs")
+    s.setdefault("tapeouts_dir", "tapeouts")
     s.setdefault("templates_dir", "templates")
-    s.setdefault("id_prefix", "S")
+    # ID prefixes: [ids] study/design/tapeout; the older top-level id_prefix is the study one
+    ids = dict(s.get("ids") or {})
+    ids.setdefault("study", s.get("id_prefix", "S"))
+    for kind in KINDS:
+        ids.setdefault(kind, derived_prefix(ids["study"], kind))
+    if len(set(ids.values())) != len(ids):
+        raise ValueError(f"{root / 'simflow.toml'}: [ids] prefixes must differ, got {ids}")
+    s["ids"] = ids
+    s["id_prefix"] = ids["study"]
     s.setdefault("id_digits", 3)
     s.setdefault("code_paths", ["."])
     s.setdefault("requires", "")
-    s.setdefault("runs_root", "")
+    s.setdefault("data_root", "")   # big data of every record kind: <data_root>/<kind dir>/<folder>
+    s.setdefault("runs_root", "")   # older, studies only: <runs_root>/<project name>/<folder>
     s.setdefault("slurm", {})
     return s
 
 
+def kind_dir(root: Path, kind: str) -> Path:
+    """Folder holding the records of a kind: studies/, designs/, tapeouts/."""
+    if kind not in KINDS:
+        raise ValueError(f"unknown record kind {kind!r}; choose from {KINDS}")
+    return root / settings(root)[f"{kind}s_dir" if kind != "study" else "studies_dir"]
+
+
 def studies_dir(root: Path) -> Path:
-    return root / settings(root)["studies_dir"]
+    return kind_dir(root, "study")
+
+
+def data_dir(root: Path, kind: str, folder_name: str) -> Path | None:
+    """Where a record's big data lives outside the repo, or None (keep it in the record).
+
+    data_root (all kinds): <data_root>/<kind dir name>/<record folder name>
+    runs_root (older, studies only): <runs_root>/<project name>/<record folder name>
+    A relative data_root is relative to the project root."""
+    s = settings(root)
+    if s["data_root"]:
+        base = Path(s["data_root"]).expanduser()
+        base = base if base.is_absolute() else root / base
+        return base / kind_dir(root, kind).name / folder_name
+    if s["runs_root"] and kind == "study":
+        return Path(s["runs_root"]).expanduser() / s["name"] / folder_name
+    return None
 
 
 def templates_dir(root: Path) -> Path:
