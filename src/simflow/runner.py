@@ -165,18 +165,76 @@ def orphans(study: Study) -> list[Path]:
 
 def clean(study: Study, include_done: bool = False, dry_run: bool = False) -> list[Path]:
     """Move orphaned runs (failed/planned; done too if include_done) to <study>/_trash/.
-    Nothing is deleted; empty _trash yourself when sure."""
+    Stage folders that staying runs link to are handed over to one of them first, so no
+    link breaks. Nothing is deleted; empty _trash yourself when sure."""
     moved = []
     for rd in orphans(study):
         st = _read_json(rd / "meta.json").get("status")
         if st == "done" and not include_done:
             continue
-        dst = study.path / "_trash" / rd.relative_to(study.runs_dir)
         moved.append(rd)
-        if not dry_run:
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            rd.rename(dst)
+    if dry_run or not moved:
+        return moved
+    _hand_over_linked_stages(study, moved)
+    targets = {(rd.resolve(), link.name): link.resolve()
+               for rd in moved for link in rd.iterdir() if link.is_symlink()}
+    new_place = {}                         # resolved old run folder -> its place in _trash
+    for rd in moved:
+        dst = study.path / "_trash" / rd.relative_to(study.runs_dir)
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        old = rd.resolve()
+        rd.rename(dst)
+        new_place[old] = dst
+    for (old_run, name), target in targets.items():   # relative links in the trash, re-aimed
+        run = new_place[old_run]
+        for old, new in new_place.items():
+            if target.is_relative_to(old):
+                target = new / target.relative_to(old)
+        new_link = run / name
+        new_link.unlink()
+        new_link.symlink_to(os.path.relpath(target, run), target_is_directory=True)
     return moved
+
+
+def _hand_over_linked_stages(study: Study, leaving: list[Path]) -> None:
+    """Before runs go to _trash: every real stage folder of theirs that a staying run links
+    to moves into that run (replacing its symlink); other links to it, in staying and
+    leaving runs, are re-pointed. Keeps meta.json's status / linked_from right."""
+    leaving_set = {rd.resolve() for rd in leaving}
+    links: dict[Path, list[Path]] = {}            # real stage folder -> symlinks to it
+    for link in study.runs_dir.glob("*/*/*"):
+        if link.is_symlink():
+            links.setdefault(link.resolve(), []).append(link)
+    for rd in leaving:
+        for sdir in sorted(rd.resolve().iterdir()):
+            if sdir.is_symlink() or not sdir.is_dir() or sdir not in links:
+                continue
+            staying = [l for l in links[sdir] if l.parent.resolve() not in leaving_set]
+            if not staying:
+                continue
+            owner = staying[0]
+            owner.unlink()
+            sdir.rename(owner)
+            _set_stage_meta(owner.parent, owner.name, None, study.path)
+            for l in [sdir] + [l for l in links[sdir] if l != owner]:
+                if l.is_symlink():
+                    l.unlink()
+                l.symlink_to(os.path.relpath(owner, l.parent), target_is_directory=True)
+                _set_stage_meta(l.parent, l.name, owner, study.path)
+            links[owner.resolve()] = [l for l in [sdir] + links.pop(sdir) if l != owner]
+
+
+def _set_stage_meta(run_dir: Path, stage: str, linked_to: Path | None, study_dir: Path) -> None:
+    meta = _read_json(run_dir / "meta.json")
+    info = (meta.get("stages") or {}).get(stage)
+    if info is None:
+        return
+    if linked_to is None:
+        info["status"] = "done"
+        info.pop("linked_from", None)
+    else:
+        info.update(status="linked", linked_from=str(linked_to.relative_to(study_dir)))
+    _write_json(run_dir / "meta.json", meta)
 
 
 # ------------------------------------------------------------------- execute

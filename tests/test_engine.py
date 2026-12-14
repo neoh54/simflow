@@ -74,3 +74,51 @@ def test_project_code_isolation(tmp_path, monkeypatch):
     activate(a); assert importlib.import_module("pipelines.marker").WHO == "A"
     activate(b); assert importlib.import_module("pipelines.marker").WHO == "B"
     activate(a); assert importlib.import_module("pipelines.marker").WHO == "A"
+
+
+@pytest.mark.parametrize("data_root", [False, True])
+def test_clean_hands_linked_stages_over(tmp_path, monkeypatch, data_root):
+    """Trashing a run whose stage folders other runs link to moves each folder to one of
+    them and re-points the rest: no link breaks, nothing reruns, the trash stays readable."""
+    import json
+    root = make(tmp_path, monkeypatch, "P", "S")
+    if data_root:                                        # runs/ is a symlink to another disk
+        toml = root / "simflow.toml"
+        toml.write_text(toml.read_text().replace('data_root = ""', f'data_root = "{tmp_path / "big"}"'))
+        settings.cache_clear()
+    st = Study(new_study(root, "toy_sweep", "x"))
+    assert (st.path / "runs").is_symlink() == data_root
+    y = st.path / "study.yaml"
+    s = y.read_text()
+    y.write_text(s[:s.index("groups:")] + """groups:
+  - label: A_base
+    sweep: {mode: grid, params: {geometry.length: [2000, 3000]}}
+  - label: B_eps
+    overrides: {solver.eps_r: 12.0}
+    sweep: {mode: grid, params: {geometry.length: [2000, 3000]}}
+""")
+    run_study(st)                                        # B links to A's geometry and mesh
+    y.write_text(y.read_text().replace("overrides: {}", "overrides: {solver.eps_r: 11.7}", 1))
+    run_study(st)                                        # new A runs link to the old A runs
+    old = sorted(p for p in (st.path / "runs/A_base").iterdir() if p.name < "r005")
+    assert len(old) == 2 and all((p / "geometry").is_dir() and not (p / "geometry").is_symlink()
+                                 for p in old)
+    moved = clean(st, include_done=True)
+    assert sorted(moved) == old
+
+    for rd in st.run_dirs():                             # every current run is whole
+        for stage in ("geometry", "mesh", "solve"):
+            assert (rd / stage / "STAGE.json").exists(), rd / stage
+        meta = json.loads((rd / "meta.json").read_text())
+        for name, info in meta["stages"].items():
+            if (rd / name).is_symlink():
+                assert info["status"] == "linked"
+                assert (st.path / info["linked_from"]).resolve() == (rd / name).resolve()
+            else:
+                assert info["status"] == "done" and "linked_from" not in info
+    for rd in (st.path / "_trash").glob("*/*"):          # trashed runs still resolve
+        assert (rd / "geometry" / "STAGE.json").exists()
+
+    df = run_study(st)
+    assert set(df["status"]) == {"done"} and df.height == 4
+    assert sum(1 for p in st.path.glob("runs/*/*/geometry") if not p.is_symlink()) == 2

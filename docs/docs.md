@@ -241,11 +241,9 @@ folders (relative symlinks) instead of recomputing them; only `solve` runs.
 
 The old runs become *orphans*: still there, marked `current = false` in the index.
 `simflow clean S001` moves orphans that failed or never ran to `_trash/`; finished ones
-stay unless you add `--include-done`.
-
-> **Warning (known bug).** Don't use `clean --include-done` when newer runs link to the
-> old runs' stages, as they do right after a solver-only change: the links break. If it
-> happened, move the runs back from `_trash/`.
+stay unless you add `--include-done`. When newer runs link to an old run's stages, as they
+do right after a solver-only change, `clean` first moves those stage folders into one of
+the newer runs and re-points the other links, so nothing breaks and nothing reruns.
 
 **Analyze.** In `analysis.ipynb`, or anywhere:
 
@@ -849,7 +847,7 @@ become orphans:
 ```bash
 simflow clean S003 --dry-run
 simflow clean S003                  # failed/planned orphans -> _trash/
-simflow clean S003 --include-done   # finished orphans too (see the warning in 4.1)
+simflow clean S003 --include-done   # finished orphans too
 ```
 
 simflow never deletes; empty `_trash/` yourself when sure.
@@ -1266,4 +1264,3 @@ ZeroHeliumKit's is `zeroheliumkit.sim:layout_backend`; the test suite's stub bac
 | `verify --rebuild` reports XOR areas | the geometry changed: a ZHK upgrade changed a shape; the release keeps the original |
 | `simflow.toml requires …, installed …` | engine version outside `requires`; upgrade or pin |
 | capacitances look 10–25% low | ZHK 0.7.0 flux method; see 4.3 |
-| broken `geometry`/`mesh` links after `simflow clean --include-done` | known bug: a trashed run owned stages newer runs link to; move it back from `_trash/` |
