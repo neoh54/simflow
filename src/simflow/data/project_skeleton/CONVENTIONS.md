@@ -7,8 +7,10 @@ doesn't say.
 - Lengths in configs and designs: **µm**. Palace: `Model.L0: 1.0e-6` so mesh units = µm.
 - Frequencies: **GHz**. Voltages: **V**. Temperatures: **K**.
 - Capacitances from FreeFEM (`C_<a>_<b>`): **ε0·µm** (1 = 8.854 aF). The diagonal is
-  negative; `C_a_b` and `C_b_a` differ on coarse meshes — check convergence, don't
-  symmetrize silently.
+  negative. **Known issue in ZHK 0.7.0:** they come from the electric flux at the
+  electrode surfaces, biased low by ~10–25% and asymmetric (`C_a_b` ≠ `C_b_a` by ~5–10%),
+  and the error doesn't shrink with refinement. Use them for trends until ZHK's variational
+  method lands; never symmetrize silently.
 - Result keys you add yourself carry their unit as a suffix: `f0_GHz`, `E_Vpm`, `C_fF`.
 
 ## Coordinates, layers and groups

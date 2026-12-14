@@ -9,12 +9,12 @@ base:
 
 overrides: {}
 
-run_name: "vin{mesh.gmsh.fields.Box.0.VIn}_p{freefem.ff_polynomial}"
+run_name: "sf{mesh.gmsh.size_factor}_p{freefem.ff_polynomial}"
 
 groups:
   - label: A_refinement
     sweep:
       mode: grid
       params:
-        mesh.gmsh.fields.Box.0.VIn: [2.0, 1.0, 0.5]    # element size inside the refinement box
+        mesh.gmsh.size_factor: [2.0, 1.0, 0.5]   # scales every element size (gmsh MeshSizeFactor)
         freefem.ff_polynomial: [1, 2]

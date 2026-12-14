@@ -10,7 +10,9 @@ pecs:                          # electrodes: the polygon of `layer` containing a
   gnd:  {layer: top, at: gnd,  volume: metal}
 gmsh:
   dim: 3
+  size_factor: 1.0             # scales every element size: the knob for convergence studies
   fields:
     Box:                       # refine around the trap: VIn inside the box, VOut outside
       - {Thickness: 4, VIn: 1.0, VOut: 4.0, box: [-5, 5, -5, 5, -2, 3]}
 # Sweep a list entry with its index: mesh.gmsh.fields.Box.0.VIn
+# size_min / size_max (optional) clamp every element size.

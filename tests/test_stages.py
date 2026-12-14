@@ -1,6 +1,7 @@
 """Stage-level engine behaviour: fingerprints, _root, purging edited project code,
 kept failure folders."""
 import json
+import logging
 
 import pytest
 from omegaconf import OmegaConf
@@ -11,6 +12,8 @@ from simflow.scaffold import init_project, new_study
 
 PIPELINE = '''
 import hashlib
+import logging
+import warnings
 from pathlib import Path
 
 from simflow import Pipeline, Stage
@@ -27,6 +30,10 @@ def geometry(cfg, inputs, out):
 
 
 def solve(cfg, inputs, out):
+    print("solving")
+    logging.getLogger("physics.lib").info("mesh has %d cells", 42)
+    logging.getLogger("physics.lib").debug("too detailed")
+    warnings.warn("coarse mesh")
     if cfg.get("fail"):
         (out / "partial.log").write_text("solver output before the crash")
         raise RuntimeError("boom")
@@ -120,3 +127,17 @@ def test_fingerprint_error_fails_the_run(study):
     rd = study.run_dirs()[0]
     assert "FileNotFoundError" in (rd / "error.txt").read_text()
     assert not any(p.name.startswith(".geometry") for p in rd.iterdir())
+
+
+def test_stage_log_collects_prints_logging_and_warnings(study, capsys):
+    rd = prototype(study, "log")
+    log = (rd / "solve" / "stage.log").read_text()
+    assert "solving" in log and "physics.lib: mesh has 42 cells" in log and "coarse mesh" in log
+    assert "too detailed" not in log                      # INFO and up only
+    assert not (rd / "geometry" / "stage.log").exists()   # silent stage: no empty log file
+    assert "solving" in capsys.readouterr().out           # still shown, e.g. in a notebook
+    assert logging.getLogger().level == logging.WARNING   # global logging restored
+    assert not list(rd.glob(".*.log"))
+
+    rd = prototype(study, "log", overrides={"solver.fail": True})
+    assert "solving" in (rd / ".solve.failed" / "stage.log").read_text()

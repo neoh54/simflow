@@ -46,6 +46,8 @@ def test_sweep_component_edit_and_solver_change(root):
     design_yaml = (rd / "design" / "design.yaml").read_text()
     assert "root:components/electrodes.py" in design_yaml     # the fingerprint followed it
     assert str(root) not in (rd / "config.yaml").read_text()   # _root never stored
+    log = (rd / "mesh" / "stage.log").read_text()               # ZHK's logger, captured
+    assert "mesh saved" in log and ".mesh.tmp" not in log and str(rd / "mesh") in log
 
     # unchanged: nothing reruns
     again = run_study(st)
@@ -88,9 +90,20 @@ def test_failed_solver_keeps_logs(root):
 def test_mesh_convergence_labels_and_columns(root):
     st = Study(new_study(root, "mesh_convergence", "conv"))
     labels = sorted(p.label for p in st.points())
-    assert labels == ["vin0.5_p1", "vin0.5_p2", "vin1_p1", "vin1_p2", "vin2_p1", "vin2_p2"]
+    assert labels == ["sf0.5_p1", "sf0.5_p2", "sf1_p1", "sf1_p2", "sf2_p1", "sf2_p2"]
     y = st.path / "study.yaml"
-    y.write_text(y.read_text().replace("[2.0, 1.0, 0.5]", "[2.0]").replace("[1, 2]", "[1]"))
+    y.write_text(y.read_text().replace("[2.0, 1.0, 0.5]", "[2.0, 1.0]").replace("[1, 2]", "[1]"))
+    df = run_study(st)
+    assert set(df["status"]) == {"done"}
+    n = dict(zip(df["mesh.gmsh.size_factor"], df["res.n_elements"]))
+    assert n[1.0] > 1.3 * n[2.0]                  # size_factor refines the whole mesh
+
+
+def test_list_entry_sweep_gets_a_column(root):
+    st = Study(new_study(root, "capacitance_sweep", "vin"))
+    y = st.path / "study.yaml"
+    y.write_text(y.read_text().replace("design.params.radius: [1.5, 2.0, 2.5]",
+                                       "mesh.gmsh.fields.Box.0.VIn: [2.0]"))
     df = run_study(st)
     assert set(df["status"]) == {"done"}
     assert df["mesh.gmsh.fields.Box.0.VIn"].to_list() == [2.0]  # swept list entry as a column

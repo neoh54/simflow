@@ -12,12 +12,16 @@ another run of the same study, it is symlinked instead of recomputed.
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import logging
 import os
 import re
 import shutil
+import sys
 import time
 import traceback
+import warnings
 from pathlib import Path
 
 from omegaconf import OmegaConf
@@ -245,17 +249,22 @@ def run_one(run_dir: Path, pipeline: Pipeline | None = None, *, force: tuple[str
             tmp = run_dir / f".{st.name}.tmp"
             _remove(tmp)
             tmp.mkdir()
+            # beside the temp folder, not in it: stage functions may require an empty `out`
+            log = run_dir / f".{st.name}.log"
             t0 = time.time()
             try:
                 inputs = {u: run_dir / u for u in st.upstream}
-                summary = st.fn(section, inputs, tmp) or {}
+                with _stage_log(log):
+                    summary = st.fn(section, inputs, tmp) or {}
             except Exception:  # noqa: BLE001
                 # errors may name files in the temp folder (e.g. a solver log): point them
                 # at the folder the outputs are kept in
                 tb = traceback.format_exc().replace(str(tmp), str(failed_dir))
                 _remove(failed_dir)       # keep the latest failure's logs and partial outputs
                 tmp.rename(failed_dir)
+                _keep_log(log, failed_dir, tmp, failed_dir)
                 return fail(st, info, tb, failed_dir)
+            _keep_log(log, tmp, tmp, sdir)
             _write_json(tmp / "summary.json", summary)
             _write_json(tmp / "STAGE.json", {"stage": st.name, "key": key, "version": st.version,
                                              "duration_s": round(time.time() - t0, 3)})
@@ -274,6 +283,64 @@ def run_one(run_dir: Path, pipeline: Pipeline | None = None, *, force: tuple[str
                 duration_s=round(time.time() - t_run, 3))
     _write_json(run_dir / "meta.json", meta)
     return "done"
+
+
+class _Tee:
+    """Writes to a log file and to the original stream (so notebooks still show output)."""
+
+    def __init__(self, stream, log):
+        self._stream, self._log = stream, log
+
+    def write(self, s):
+        self._log.write(s)
+        return self._stream.write(s)
+
+    def flush(self):
+        self._log.flush()
+        self._stream.flush()
+
+    def __getattr__(self, name):          # isatty, encoding, fileno, ... of the real stream
+        return getattr(self._stream, name)
+
+
+@contextlib.contextmanager
+def _stage_log(path: Path):
+    """Collect what a stage says into `path`: Python stdout/stderr (also still shown),
+    warnings (also re-issued afterwards), and log records of level INFO and up from any logger (e.g. the
+    `zeroheliumkit` logger). Output that external programs or C libraries write straight
+    to the process's file descriptors isn't captured; solvers keep their own logs."""
+    root = logging.getLogger()
+    old_level = root.level
+    with open(path, "w") as log:
+        handler = logging.StreamHandler(log)
+        handler.setLevel(logging.INFO)
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s",
+                                               "%H:%M:%S"))
+        root.addHandler(handler)
+        if root.level > logging.INFO:      # e.g. the default WARNING; never raise it
+            root.setLevel(logging.INFO)
+        caught: list = []
+        try:
+            with contextlib.redirect_stdout(_Tee(sys.stdout, log)), \
+                    contextlib.redirect_stderr(_Tee(sys.stderr, log)), \
+                    warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                yield
+        finally:
+            root.removeHandler(handler)
+            root.setLevel(old_level)
+            for w in caught:   # into the log, then on to whoever shows warnings outside
+                log.write(warnings.formatwarning(w.message, w.category, w.filename, w.lineno))
+                warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+
+
+def _keep_log(log: Path, folder: Path, tmp: Path, final: Path) -> None:
+    """Put a non-empty stage log into `folder` as stage.log, with paths in the temp folder
+    `tmp` rewritten to where it ends up (`final`); drop an empty log."""
+    text = log.read_text() if log.exists() else ""
+    log.unlink(missing_ok=True)
+    if text:
+        (folder / "stage.log").write_text(text.replace(str(tmp), str(final)))
 
 
 def _remove(p: Path) -> None:
