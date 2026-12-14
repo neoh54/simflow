@@ -13,6 +13,8 @@ The physics and geometry come from [ZeroHeliumKit](https://github.com/eeroqlab/z
 
 **Install it once. Projects are plain folders that are found, never installed.**
 
+Full documentation, with tutorials, a cookbook and the API: [docs/docs.md](docs/docs.md).
+
 ```bash
 conda activate fem
 git clone <your-remote>/simflow ~/code/simflow
