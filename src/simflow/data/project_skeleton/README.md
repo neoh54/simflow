@@ -1,19 +1,26 @@
-# {{project}} — simulations
+# {{project}} — designs, tapeouts and simulations
 
-simflow project created {{created}}. Study IDs: `{{prefix}}001`, `{{prefix}}002`, …
-The engine (`simflow`) and ZeroHeliumKit are installed once in your env; **this folder is
-never installed** (no `pip install`), simflow puts it on `sys.path` when it runs.
+simflow project created {{created}}. Records: studies `{{prefix}}001`, …; designs and
+tapeouts with their own prefixes (`simflow.toml`, `[ids]`); short IDs (`S001`, `D001`,
+`1`) work in every command. The engine (`simflow`) and ZeroHeliumKit are installed once in
+your env; **this folder is never installed** (no `pip install`), simflow puts it on
+`sys.path` when it runs. Keep it in git: releases need a clean, committed tree.
 
 ```bash
+# simulations
 simflow types                                   # available study types
 simflow new capacitance_sweep "trap radius" --tags trap
-simflow run {{prefix}}001 --dry-run && simflow run {{prefix}}001
-simflow status {{prefix}}001
-simflow list                                    # this project · `simflow list --all` every project
+simflow run S001 --dry-run && simflow run S001
+simflow status S001
+# designs (D001 is the example trap) and tapeouts
+simflow design build D001                       # GDS + previews of every variant
+simflow tapeout new "first run" && simflow tapeout check T001 && simflow tapeout build T001
+simflow tapeout release T001 --note "..."       # after committing; then commit release/
+simflow list [--kind design|tapeout] [--all]    # this project · every project
 ```
 
 `toy_sweep` runs anywhere in a second (fake physics) and is the quickest way to learn
-the workflow.
+the study workflow.
 
 ## What's here
 

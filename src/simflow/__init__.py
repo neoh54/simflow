@@ -1,9 +1,9 @@
-"""simflow: study-first workflow for staged FEM simulations.
+"""simflow: records for a chip research project (simulation studies, designs, tapeouts).
 
 Installed once (e.g. into your conda env). Projects are plain folders with a
 simflow.toml; their pipeline code is found via `code_paths`, never installed.
 """
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 from .study import Pipeline, Stage, Study
 from .runner import clean, orphans, plan, prototype, run_one, run_study

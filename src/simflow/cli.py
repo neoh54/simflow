@@ -9,6 +9,7 @@ Designs
   simflow design new "charge qubit v3" [--tags a,b]
   simflow design fork D005 "charge qubit v4"     # copies design.py + variants.yaml, sets parent
   simflow design build D007 [variant ...] [--process fabx_nb2026] [--no-preview]
+  simflow design used-in D007                    # its placements in released tapeouts
   simflow processes                              # assets/processes/*.yaml, validated
 
 Tapeouts
@@ -18,7 +19,6 @@ Tapeouts
   simflow tapeout release T003 --note "submitted to FabX, run 12"   # clean git tree needed
   simflow tapeout fork T003 "fab run 13"         # a new draft from a (released) tapeout
   simflow verify T003 [--rebuild]                # checksums; --rebuild: from release/source
-  simflow design used-in D007                    # released placements of a design
 
 Studies (run anywhere inside a project)
   simflow types                                  # study types: project > user > built-in
@@ -70,7 +70,7 @@ def main(argv=None) -> int:
     p.add_argument("title")
     p.add_argument("--tags", default="")
 
-    p = sub.add_parser("design", help="design records: new, fork, build")
+    p = sub.add_parser("design", help="design records: new, fork, build, used-in")
     dsub = p.add_subparsers(dest="design_cmd", required=True)
     q = dsub.add_parser("new")
     q.add_argument("title")
@@ -88,7 +88,7 @@ def main(argv=None) -> int:
     q.add_argument("--no-preview", action="store_true")
     sub.add_parser("processes", help="list and validate assets/processes/*.yaml")
 
-    p = sub.add_parser("tapeout", help="tapeout records: new, check, build")
+    p = sub.add_parser("tapeout", help="tapeout records: new, check, build, release, fork")
     tsub = p.add_subparsers(dest="tapeout_cmd", required=True)
     q = tsub.add_parser("new")
     q.add_argument("title")

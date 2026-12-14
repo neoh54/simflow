@@ -5,7 +5,7 @@ id_prefix = "{{prefix}}"        # study IDs: {{prefix}}001, ...; designs and tap
                                 # same prefix with a final S -> D / T (CQ-S -> CQ-D, CQ-T),
                                 # or set them in an [ids] table: study / design / tapeout
 id_digits = 3
-requires = "simflow>=0.4,<0.5"  # warns if the installed engine doesn't match
+requires = "simflow>=0.5,<0.6"  # warns if the installed engine doesn't match
 code_paths = ["."]              # on sys.path: pipelines/, designs/, components/ (never pip-installed)
 
 studies_dir = "studies"
