@@ -42,6 +42,29 @@ def read_frontmatter(readme: Path) -> dict:
             for k, v in meta.items()}
 
 
+def set_frontmatter(readme: Path, **values) -> None:
+    """Set front-matter keys in place, keeping comments and the rest of the file: a key's
+    line is replaced (its trailing comment kept), a missing key is added at the end."""
+    text = readme.read_text()
+    if not text.startswith("---"):
+        raise ValueError(f"{readme} has no front-matter")
+    _, fm, body = text.split("---", 2)
+    lines = fm.strip("\n").split("\n")
+    for k, v in values.items():
+        val = yaml.safe_dump(v, default_flow_style=True).strip().removesuffix("\n...").strip()
+        for i, line in enumerate(lines):
+            if line.startswith(f"{k}:"):
+                new = f"{k}: {val}"
+                col = line.find(" #")              # keep a trailing comment in its column
+                if col >= 0:
+                    new = (new.ljust(col) if len(new) < col else new) + " " + line[col:].lstrip()
+                lines[i] = new
+                break
+        else:
+            lines.append(f"{k}: {val}")
+    readme.write_text("---\n" + "\n".join(lines) + "\n---" + body)
+
+
 # ------------------------------------------------------------------------ IDs
 def id_prefix(root: Path, kind: str) -> str:
     return settings(root)["ids"][kind]

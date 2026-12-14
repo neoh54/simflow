@@ -14,3 +14,8 @@ rules:                          # light checks (not a DRC), in µm
   min_spacing: {top: 0.5}
 deliverables:                   # what the fab wants (used by tapeout releases)
   cell_names: {charset: "A-Za-z0-9_", max_len: 32}
+  # Names may use {tapeout} (ID), {die} and {project}. Defaults:
+  # gds_name: "{tapeout}_{die}.gds"
+  # top_cell: "{tapeout}_{die}"               # characters outside cell_names.charset -> _
+  # die_list: {name: "{tapeout}_dies.csv", columns: [die, file, top_cell, width_um, height_um, sha256]}
+  # layer_map: {name: "{tapeout}_layers.csv", columns: [name, layer, datatype]}

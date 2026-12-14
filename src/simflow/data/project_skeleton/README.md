@@ -50,6 +50,8 @@ tests/                 regression: small known cases through the real pipelines
 | a structural change to a design | `simflow design fork <ID> "title"` (a new ID, `parent` set) |
 | a fab's layer numbers and rules | `assets/processes/<name>.yaml` |
 | dies for a fab run | `simflow tapeout new "title"` → `tapeouts/<ID>_…/tapeout.yaml` |
+| what goes to the fab | `simflow tapeout release <ID> --note "..."` → `fab/` (package) + `release/` (in git) |
+| a change to a released tapeout | `simflow tapeout fork <ID> "title"` (a released one never changes) |
 | a die frame several tapeouts use | `components/` (builder `"components.frames:frame_std"`) |
 | a cell several designs of this project use | `components/` |
 | a stage or tweak only this project needs | `pipelines/` here |

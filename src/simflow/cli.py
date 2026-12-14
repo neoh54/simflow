@@ -15,6 +15,10 @@ Tapeouts
   simflow tapeout new "fab run 12" [--process fabx_nb2026] [--tags a,b]
   simflow tapeout check T003 [die ...]           # every problem, nothing written
   simflow tapeout build T003 [die ...] [--process ...] [--no-preview]
+  simflow tapeout release T003 --note "submitted to FabX, run 12"   # clean git tree needed
+  simflow tapeout fork T003 "fab run 13"         # a new draft from a (released) tapeout
+  simflow verify T003 [--rebuild]                # checksums; --rebuild: from release/source
+  simflow design used-in D007                    # released placements of a design
 
 Studies (run anywhere inside a project)
   simflow types                                  # study types: project > user > built-in
@@ -75,6 +79,8 @@ def main(argv=None) -> int:
     q.add_argument("design")
     q.add_argument("title")
     q.add_argument("--tags", default="")
+    q = dsub.add_parser("used-in", help="released tapeout placements of a design")
+    q.add_argument("design")
     q = dsub.add_parser("build")
     q.add_argument("design")
     q.add_argument("variants", nargs="*")
@@ -88,6 +94,16 @@ def main(argv=None) -> int:
     q.add_argument("title")
     q.add_argument("--process", default="")
     q.add_argument("--tags", default="")
+    q = tsub.add_parser("release")
+    q.add_argument("tapeout")
+    q.add_argument("--note", default="")
+    q = tsub.add_parser("fork")
+    q.add_argument("tapeout")
+    q.add_argument("title")
+    q.add_argument("--tags", default="")
+    p = sub.add_parser("verify", help="check a released tapeout's files (and --rebuild it)")
+    p.add_argument("tapeout")
+    p.add_argument("--rebuild", action="store_true")
     for name in ("check", "build"):
         q = tsub.add_parser(name)
         q.add_argument("tapeout")
@@ -157,6 +173,15 @@ def main(argv=None) -> int:
         from .design import Design, fork_design, new_design
         root = find_root()
         tags = [t for t in getattr(a, "tags", "").split(",") if t]
+        if a.design_cmd == "used-in":
+            from .release import used_by
+            d = Design.open(a.design, root)
+            uses = used_by(root, d.id)
+            for u in uses:
+                print(f"  {u['ref']:24s} {d.id}:{u['variant']}  {u['params']}")
+            if not uses:
+                print(f"{d.id} is in no released tapeout")
+            return 0
         if a.design_cmd in ("new", "fork"):
             d = (new_design(root, a.title, tags) if a.design_cmd == "new"
                  else fork_design(root, a.design, a.title, tags))
@@ -182,7 +207,29 @@ def main(argv=None) -> int:
             print(f"created {t.path.relative_to(root)}\n  next: edit tapeout.yaml and dies.py, "
                   f"then `simflow tapeout check {t.id}`")
             return 0
+        if a.tapeout_cmd == "fork":
+            from .tapeout import fork_tapeout
+            t = fork_tapeout(root, a.tapeout, a.title, [x for x in a.tags.split(",") if x])
+            build_index(root, "tapeout")
+            print(f"created {t.path.relative_to(root)} (from {t.meta.get('parent')})")
+            return 0
         t = Tapeout.open(a.tapeout, root)
+        if a.tapeout_cmd == "release":
+            from .release import ReleaseError, release
+            try:
+                m = release(t, a.note)
+            except ReleaseError as e:
+                print(e)
+                return 1
+            build_index(root, "tapeout")
+            rel = t.path.relative_to(root)
+            print(f"{t.id} released ({m['released']}), project commit {m['git_commit'][:10]}")
+            print(f"  fab package: {(t.path / 'fab').resolve()}")
+            for name in m["fab_package"]["files"]:
+                print(f"    {name}")
+            print(f"  now commit the release record:\n    git add {rel} && "
+                  f"git commit -m \"Release {t.id}\"")
+            return 0
         if a.tapeout_cmd == "check":
             problems = t.check(a.dies or None, a.process)
             print(f"{t.id}: " + ("fine" if not problems else f"{len(problems)} problem(s)"))
@@ -199,6 +246,22 @@ def main(argv=None) -> int:
             if not a.dies or d in a.dies:
                 print(f"  {d:6s} {e['gds']:10s} top cell {e['top_cell']}, "
                       f"{len(e['placements'])} placement(s), sha256 {e['sha256'][:12]}")
+    elif a.cmd == "verify":
+        from .release import ReleaseError, verify
+        from .tapeout import Tapeout
+        t = Tapeout.open(a.tapeout, find_root())
+        try:
+            r = verify(t, rebuild=a.rebuild)
+        except ReleaseError as e:
+            print(e)
+            return 1
+        print(f"{t.id}: " + ("OK" if r["ok"] else f"{len(r['problems'])} problem(s)")
+              + (" (rebuilt from release/source)" if a.rebuild and r["ok"] else ""))
+        for m in r["problems"]:
+            print(f"  - {m}")
+        for m in r["notes"]:
+            print(f"  note: {m}")
+        return 0 if r["ok"] else 1
     elif a.cmd == "processes":
         from .layout import design_settings, load_process, process_names
         root = find_root()

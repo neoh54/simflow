@@ -20,3 +20,6 @@ designs/index.parquet
 tapeouts/*/build
 tapeouts/*/build/
 tapeouts/index.parquet
+# a released tapeout's fab package (GDS etc.); its release/ folder IS committed
+tapeouts/*/fab
+tapeouts/*/fab/

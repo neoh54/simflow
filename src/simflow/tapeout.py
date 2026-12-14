@@ -38,7 +38,7 @@ import yaml
 
 from .design import Design, VariantError
 from .layout import Process, backend_versions, cell_name, load_backend, load_process
-from .project import PKG_DATA, purge_project_modules, templates_dir, user_dir
+from .project import PKG_DATA, purge_project_modules, settings, templates_dir, user_dir
 from .records import Record, find_record, id_prefix, link_data, new_record
 
 DIE_NAME = re.compile(r"^[A-Za-z0-9]+$")            # CQ-T003-A
@@ -240,10 +240,11 @@ def cell_name_problems(names: list[str], policy: dict | None) -> list[str]:
     return out
 
 
-def top_cell_name(tapeout_id: str, die: str, policy: dict | None) -> str:
-    """<tapeout>_<die>, with characters the fab's charset (default: letters, digits, _)
-    doesn't allow replaced by _."""
-    name = f"{tapeout_id}_{die}"
+def top_cell_name(tapeout_id: str, die: str, policy: dict | None,
+                  template: str = "{tapeout}_{die}", project: str = "") -> str:
+    """The process's top_cell template (default <tapeout>_<die>), with characters the fab's
+    charset (default: letters, digits, _) doesn't allow replaced by _."""
+    name = template.format(tapeout=tapeout_id, die=die, project=project)
     charset = (policy or {}).get("charset")
     if charset:
         return "".join(c if re.fullmatch(f"[{charset}]", c) else "_" for c in name)
@@ -369,7 +370,8 @@ class Tapeout(Record):
                                 "mirror": p.mirror, "footprint": _plain(fp)}
             if usable is not None and footprints:
                 problems += [f"{ref}: {m}" for m in checker(footprints, usable)]
-            top = top_cell_name(self.id, dname, policy)
+            top = top_cell_name(self.id, dname, policy, proc.deliverable("top_cell"),
+                                settings(self.root)["name"])
             try:
                 die_layout = backend.compose(frame, placed, top_cell=top)
             except ValueError as e:
@@ -393,7 +395,7 @@ class Tapeout(Record):
             if fp_frame:
                 xs = [x for x, _ in fp_frame[0]]
                 ys = [y for _, y in fp_frame[0]]
-                size = [max(xs) - min(xs), max(ys) - min(ys)]
+                size = [float(max(xs) - min(xs)), float(max(ys) - min(ys))]
             built[dname] = BuiltDie(dname, die_layout, top, size, info, labels)
         if problems:
             raise TapeoutError(f"{self.id}", problems)
@@ -462,4 +464,20 @@ def new_tapeout(root: Path, title: str, tags: list[str] | None = None,
     return Tapeout(folder)
 
 
-__all__ = ["Tapeout", "TapeoutError", "new_tapeout", "placement_problems", "STATUSES"]
+def fork_tapeout(root: Path, ref: str, title: str, tags: list[str] | None = None) -> Tapeout:
+    """A new draft tapeout from an existing one (e.g. a released one, to change it): copies
+    tapeout.yaml and the .py files, sets `parent` and the process."""
+    import shutil
+    from .records import set_frontmatter
+    src = Tapeout(find_record(root, "tapeout", ref))
+    opts, _, _ = parse_tapeout(src)
+    t = new_tapeout(root, title, tags, opts.get("process") or "")
+    for f in sorted(src.path.glob("*.py")) + [src.path / "tapeout.yaml"]:
+        if f.exists():
+            shutil.copyfile(f, t.path / f.name)      # copyfile: not the read-only mode
+    set_frontmatter(t.path / "README.md", parent=src.id)
+    return t
+
+
+__all__ = ["Tapeout", "TapeoutError", "fork_tapeout", "new_tapeout", "placement_problems",
+           "STATUSES"]

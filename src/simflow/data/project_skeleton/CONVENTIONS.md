@@ -69,6 +69,11 @@ doesn't say.
 - References: a die is `<tapeout ID>-<die>` (`CQ-T003-A`), a placement
   `<tapeout ID>-<die>/<name>` (`CQ-T003-A/q1`), a variant `<design ID>:<variant>`. Never
   rename dies or placements once a tapeout is released.
+- Releasing: commit everything first (the release refuses a dirty tree or untracked
+  files), then `simflow tapeout release`, then commit the tapeout's `release/` folder and
+  README. A released tapeout never changes; `fab/` (the GDS sent to the fab) is read-only
+  and not in git, so keep `data_root` on backed-up storage. `simflow verify <ID>` checks
+  the files; `--rebuild` rebuilds them from `release/source/`.
 - Don't set `layer_map` in simulation design configs: it changes the design stage's key
   and reruns meshes and solves for nothing.
 - A failed stage keeps its partial outputs and logs in `<run>/.<stage>.failed/`.
