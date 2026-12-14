@@ -42,8 +42,8 @@ PIPE = Pipeline([
 STUDY = '''
 pipeline: pipelines.fpdemo:PIPE
 base:
-  geometry: templates/configs/geometry/resonator.yaml
-  solver: templates/configs/solver/dummy.yaml
+  geometry: templates/configs/toy/geometry.yaml
+  solver: templates/configs/toy/solver.yaml
 overrides: {}
 groups:
   - label: A_x
@@ -57,11 +57,9 @@ def study(tmp_path, monkeypatch):
     settings.cache_clear()
     root = init_project(tmp_path / "P" / "sim", "P", "S")
     monkeypatch.chdir(root)
-    (root / "components").mkdir()
-    (root / "components" / "__init__.py").write_text("")
     (root / "components" / "shape.py").write_text("K = 1\n")
     (root / "pipelines" / "fpdemo.py").write_text(PIPELINE)
-    st = Study(new_study(root, "eigenmode_sweep", "fp"))
+    st = Study(new_study(root, "toy_sweep", "fp"))
     (st.path / "study.yaml").write_text(STUDY)
     return st
 

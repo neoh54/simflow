@@ -1,22 +1,21 @@
 # Definition of study {{id}}. Description lives in README.md.
-# Paths are relative to the project root. Dotted keys address any config value.
-pipeline: pipelines.eigen:EIGENMODE    # module in this project's pipelines/ folder
+# Eigenmodes with Palace: design -> mesh -> Palace.
+# Before running: use a resonator design, and adapt the Palace preset's Domains and
+# Boundaries to its mesh groups (templates/configs/palace/eigenmode.yaml says how).
+pipeline: pipelines.zhk:EIGENMODE
 
 base:                                   # one preset per config section
-  geometry: templates/configs/geometry/resonator.yaml
-  mesh: templates/configs/mesh/default.yaml
-  solver: templates/configs/solver/dummy.yaml      # -> palace_eigen.yaml for real runs
+  design: templates/configs/design/example_trap.yaml
+  mesh: templates/configs/mesh/example_trap.yaml
+  palace: templates/configs/palace/eigenmode.yaml
 
-overrides: {}                           # applied to every run
-
-run_name: "L{geometry.length}"          # readable part of run folder names (optional)
+overrides: {}                           # e.g. on a cluster: {palace._np: 32, palace._launcher: srun}
 
 groups:                                 # one group = one logical design variant
   - label: A_baseline
     tags: []
     overrides: {}
-    # base: {geometry: templates/configs/geometry/other.yaml}   # swap a whole preset
     sweep:
-      mode: grid                        # grid = all combinations, zip = lockstep
+      mode: grid
       params:
-        geometry.length: [2000, 3000, 4000]
+        design.params.radius: [2.0]

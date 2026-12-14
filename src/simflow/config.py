@@ -82,8 +82,9 @@ def _fmt(v) -> str:
 def format_run_label(template: str | None, swept: dict, cfg_flat: dict) -> str:
     """'L{geometry.length}_ms{mesh.max_size}' -> 'L2000_ms50'.
     Default: last key component + value of each swept param."""
-    if template:
-        label = re.sub(r"\{([^{}]+)\}", lambda m: _fmt(cfg_flat.get(m.group(1), "NA")), template)
+    if template:   # swept keys first: they may address list entries (mesh.gmsh.fields.Box.0.VIn)
+        label = re.sub(r"\{([^{}]+)\}",
+                       lambda m: _fmt(swept.get(m.group(1), cfg_flat.get(m.group(1), "NA"))), template)
     elif swept:
         label = "_".join(f"{k.split('.')[-1]}{_fmt(v)}" for k, v in swept.items())
     else:

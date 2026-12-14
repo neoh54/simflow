@@ -1,0 +1,11 @@
+# Design stage (zeroheliumkit.sim.design). The builder is a file, relative to the project
+# root: build(**params) -> Structure. Its files, and the project modules it imports
+# (components/), are fingerprinted: editing them reruns design, mesh and solve.
+# Data files the code reads are not seen; list them in fingerprint_files (relative to the
+# builder's folder).
+builder: designs/example_trap/design.py:build
+params:
+  radius: 2.0      # um
+  gap: 1.0
+  size: 20.0
+# fingerprint_files: [../../components/data/table.csv]

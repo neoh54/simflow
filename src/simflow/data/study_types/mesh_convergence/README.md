@@ -11,14 +11,14 @@ related: []              # e.g. [S001, S010]
 # {{id}} — {{title}}
 
 ## Question
-<!-- Which mesh / element order is converged to the tolerance you need for the main studies? -->
+<!-- Which mesh and element order give capacitances converged to the tolerance the main studies need? Track the asymmetry C_a_b vs C_b_a too. -->
 
 ## Setup
 <!-- Presets used (see study.yaml `base`), what is swept, and what each group means. -->
 
 | group | meaning |
 |---|---|
-| A_baseline | |
+| A_sweep | |
 
 ## Log
 <!-- Dated notes while running. -->

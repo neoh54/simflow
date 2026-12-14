@@ -56,7 +56,7 @@ class Pipeline:
 
 
 def load_pipeline(ref: str, root: Path | None = None) -> Pipeline:
-    """'pipelines.eigen:EIGENMODE' -> Pipeline object (project code_paths activated first)"""
+    """'pipelines.zhk:ELECTROSTATIC' -> Pipeline object (project code_paths activated first)"""
     if root is not None:
         activate(root)
     mod, _, attr = ref.partition(":")

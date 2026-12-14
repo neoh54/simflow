@@ -3,8 +3,8 @@
 name = "{{project}}"
 id_prefix = "{{prefix}}"        # study IDs: {{prefix}}001, {{prefix}}002, ...
 id_digits = 3
-requires = "simflow>=0.3,<0.4"  # warns if the installed engine doesn't match
-code_paths = ["."]              # on sys.path for this project -> `pipelines.eigen:EIGENMODE`
+requires = "simflow>=0.4,<0.5"  # warns if the installed engine doesn't match
+code_paths = ["."]              # on sys.path: pipelines/, designs/, components/ (never pip-installed)
 
 studies_dir = "studies"
 templates_dir = "templates"     # templates/configs (presets), templates/study_types (overrides)
@@ -14,8 +14,8 @@ runs_root = ""                  # e.g. "/Volumes/data/fem-runs" or "/scratch/USE
 
 [slurm]
 time = "04:00:00"
-ntasks = 8                      # MPI ranks per run (match solver._np)
+ntasks = 8                      # MPI ranks per run (match palace._np)
 cpus_per_task = 1
 max_parallel = 20
-setup = "source ~/miniforge3/etc/profile.d/conda.sh && conda activate zhk"
+setup = "source ~/miniforge3/etc/profile.d/conda.sh && conda activate fem"
 extra = []                      # e.g. ["--partition=cpu", "--mem=32G"]

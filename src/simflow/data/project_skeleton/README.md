@@ -1,15 +1,19 @@
 # {{project}} — simulations
 
 simflow project created {{created}}. Study IDs: `{{prefix}}001`, `{{prefix}}002`, …
-The engine (`simflow`) is installed once in your env; this folder is never installed.
+The engine (`simflow`) and ZeroHeliumKit are installed once in your env; **this folder is
+never installed** (no `pip install`), simflow puts it on `sys.path` when it runs.
 
 ```bash
 simflow types                                   # available study types
-simflow new eigenmode_sweep "resonator gap vs length" --tags resonator
+simflow new capacitance_sweep "trap radius" --tags trap
 simflow run {{prefix}}001 --dry-run && simflow run {{prefix}}001
 simflow status {{prefix}}001
 simflow list                                    # this project · `simflow list --all` every project
 ```
+
+`toy_sweep` runs anywhere in a second (fake physics) and is the quickest way to learn
+the workflow.
 
 ## What's here
 
@@ -17,17 +21,19 @@ simflow list                                    # this project · `simflow list 
 simflow.toml           project settings (name, ID prefix, code_paths, runs_root, SLURM)
 environment.yml        the env this project expects (can be shared with other projects)
 CONVENTIONS.md         units, layers, naming — read before writing configs
-pipelines/             project glue: which stages, in which order (study.yaml -> pipelines.eigen:EIGENMODE)
-  eigen.py               pipeline definitions
-  common.py              stage functions (move reusable ones to your shared library)
+pipelines/             which stages, in which order (study.yaml -> pipelines.zhk:ELECTROSTATIC)
+  zhk.py                 ELECTROSTATIC (FreeFEM) and EIGENMODE (Palace), from zeroheliumkit.sim
+  toy.py                 fake physics, for learning and tests
+designs/               design builders: designs/<name>/design.py with build(**params)
+components/            project-specific reusable cells, imported by designs
 templates/
-  configs/             presets: geometry/ mesh/ solver/
+  configs/             presets per config section: design/ mesh/ freefem/ palace/ toy/
   study_types/         project-specific study types (override user / built-in ones)
 assets/                read-only shared inputs
 studies/               one folder per study (README, study.yaml, notebooks, runs/, …) + INDEX.md
 notebooks/             cross-study comparisons
 sandbox/               exploration that isn't a study yet
-tests/                 regression: a small known case through the real pipeline
+tests/                 regression: small known cases through the real pipelines
 ```
 
 ## Where code goes
@@ -35,6 +41,13 @@ tests/                 regression: a small known case through the real pipeline
 | it's… | put it in |
 |---|---|
 | generic run/caching/indexing logic | `simflow` (engine repo) |
-| a stage several projects use (ZHK geometry export, gmsh meshing, Palace runner) | your shared library, e.g. `zeroheliumkit.sim` |
+| a stage several projects use (meshing, FreeFEM/Palace runners, parsers) | ZeroHeliumKit (`zeroheliumkit.sim`) |
+| a design | `designs/<name>/design.py` |
+| a cell several designs of this project use | `components/` |
 | a stage or tweak only this project needs | `pipelines/` here |
 | parameter values | `templates/configs/` (presets) and `study.yaml` (per study) |
+
+Edits to `designs/`, `components/` and `pipelines/` are picked up automatically: the
+design stage is fingerprinted from its source files (and what they import from this
+project), so changed code reruns the affected runs, and notebooks reload edited modules on
+the next `prototype` / `run_study` call.

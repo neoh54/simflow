@@ -2,7 +2,7 @@
 
 A *project* is any folder containing simflow.toml (e.g. MyProject/sim/). It is never
 installed: when simflow finds it, the folders in `code_paths` are put on sys.path so
-study.yaml can say `pipeline: pipelines.eigen:EIGENMODE`.
+study.yaml can say `pipeline: pipelines.zhk:ELECTROSTATIC`.
 """
 from __future__ import annotations
 

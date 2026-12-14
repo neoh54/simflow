@@ -20,12 +20,12 @@ def make(tmp_path, monkeypatch, name, prefix):
 
 def test_two_projects_one_install(tmp_path, monkeypatch):
     a = make(tmp_path, monkeypatch, "ProjA", "A-S")
-    sa = Study(new_study(a, "eigenmode_sweep", "first"))
+    sa = Study(new_study(a, "toy_sweep", "first"))
     assert sa.name.startswith("A-S001_")
     assert set(run_study(sa)["status"]) == {"done"}
 
     b = make(tmp_path, monkeypatch, "ProjB", "B-S")
-    sb = Study(new_study(b, "mesh_convergence", "conv"))
+    sb = Study(new_study(b, "toy_sweep", "conv"))
     assert set(run_study(sb)["status"]) == {"done"}
     assert Study.open("S001").path == sb.path          # prefix completion inside project B
 
@@ -36,7 +36,7 @@ def test_two_projects_one_install(tmp_path, monkeypatch):
 
 def test_resume_extend_orphans(tmp_path, monkeypatch):
     root = make(tmp_path, monkeypatch, "P", "S")
-    st = Study(new_study(root, "eigenmode_sweep", "x"))
+    st = Study(new_study(root, "toy_sweep", "x"))
     first = run_study(st)
     again = run_study(st)
     assert again["finished"].to_list() == first["finished"].to_list()   # nothing re-ran
@@ -55,11 +55,11 @@ def test_resume_extend_orphans(tmp_path, monkeypatch):
 
 def test_type_lookup_chain(tmp_path, monkeypatch):
     root = make(tmp_path, monkeypatch, "P", "S")
-    assert dict(list_study_types(root))["eigenmode_sweep"] == "built-in"
+    assert dict(list_study_types(root))["toy_sweep"] == "built-in"
     import shutil
     from simflow.project import PKG_DATA
-    shutil.copytree(PKG_DATA / "study_types/eigenmode_sweep", root / "templates/study_types/eigenmode_sweep")
-    assert dict(list_study_types(root))["eigenmode_sweep"] == "project"
+    shutil.copytree(PKG_DATA / "study_types/toy_sweep", root / "templates/study_types/toy_sweep")
+    assert dict(list_study_types(root))["toy_sweep"] == "project"
 
 
 def test_project_code_isolation(tmp_path, monkeypatch):

@@ -1,0 +1,4 @@
+# Toy geometry (units: um). Anything here is hashed into the geometry key.
+width: 10.0
+length: 3000.0
+gap: 6.0

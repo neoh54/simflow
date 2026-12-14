@@ -1,7 +1,0 @@
-engine: freefem
-_executable: FreeFem++     # "_" prefix = not hashed
-script: freefem/eigen_cyl.edp  # relative to project root     # copied into each run folder for provenance
-args:                             # passed as -name value, read with getARGV in the .edp
-  nev: 10
-  sigma: 0.0
-  Vg: 0.5

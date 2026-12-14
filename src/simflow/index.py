@@ -58,6 +58,8 @@ def _row(study_dir: Path, rd: Path, current_hashes: set) -> dict:
     }
     row.update({f"tool.{k}": v for k, v in (env.get("tools") or {}).items()})
     row.update(flatten(cfg))
+    for k, v in (run.get("swept") or {}).items():   # swept list entries get their own column
+        row.setdefault(k, v)
     row.update(flatten(summ, "res."))
     return row
 

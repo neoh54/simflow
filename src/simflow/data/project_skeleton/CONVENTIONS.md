@@ -4,26 +4,34 @@ Edit this to match your team. Everything here is something a config file *assume
 doesn't say.
 
 ## Units
-- Lengths in configs: **µm**. Palace: set `Model.L0: 1.0e-6` so mesh units = µm.
+- Lengths in configs and designs: **µm**. Palace: `Model.L0: 1.0e-6` so mesh units = µm.
 - Frequencies: **GHz**. Voltages: **V**. Temperatures: **K**.
-- Result keys carry their unit as a suffix: `f0_GHz`, `E_Vpm`, `C_fF`.
+- Capacitances from FreeFEM (`C_<a>_<b>`): **ε0·µm** (1 = 8.854 aF). The diagonal is
+  negative; `C_a_b` and `C_b_a` differ on coarse meshes — check convergence, don't
+  symmetrize silently.
+- Result keys you add yourself carry their unit as a suffix: `f0_GHz`, `E_Vpm`, `C_fF`.
 
-## Coordinates and geometry
+## Coordinates, layers and groups
 - Origin: chip center. z = 0 at the substrate top surface; helium film at z > 0.
-- GDS layers ↔ meaning ↔ gmsh physical groups ↔ Palace attributes:
+- Designs use **layer names** (`wafer`, `top`, …), never GDS numbers; numbers come from a
+  layer map only when a GDS is written for a fab.
+- Electrodes are picked by **anchor** names in the design (`pecs: {trap: {at: trap}}`).
+- Mesh physical groups ↔ meaning ↔ Palace attributes (Palace configs may use the names):
 
-| GDS layer | meaning | physical group | Palace attribute |
-|---|---|---|---|
-| 1 | metal (ground, center pin) | `metal` | 3 (PEC) |
-| 2 | helium channel | `helium` | 1 |
-| — | substrate volume | `substrate` | 2 |
+| layer | physical group (volume) | meaning |
+|---|---|---|
+| `wafer` (below z=0) | `DIELECTRIC` | substrate |
+| `top` | `METAL` | metal film; electrodes are named surfaces (`trap`, `gnd`) |
+| `wafer` (above z=0) | `VACUUM` | vacuum / helium region |
 
 ## Naming
 - Study folder: `S###_YYYY-MM_short-slug` (ID never reused).
 - Group label: `A_short-name`, `B_...`; the letter keeps folders ordered.
 - Run folder: `r###_<label>`; `r###` is unique within a study → refer to runs as `S012/r007`.
-- Config keys starting with `_` (`_np`, `_executable`) are execution details:
-  recorded, but they never change a run's identity.
+- Config keys starting with `_` (`_np`, `_launcher`, `_executable`, `_timeout`) are
+  execution details: recorded, but they never change a run's identity. Leave `_np` unset
+  in presets (the available cores are used); set it per study or group for clusters,
+  e.g. `overrides: {palace._np: 32, palace._launcher: srun}`.
 
 ## Study status (README front-matter)
 `planned` → `running` → `done` → `archived` (raw fields pruned) · or `abandoned`
@@ -38,9 +46,18 @@ doesn't say.
 | `environment.txt` | `simflow run` (appends) | no |
 
 ## Rules
+- This project is **never pip-installed**. simflow puts `code_paths` on `sys.path`; an
+  installed copy could be imported instead of the files the fingerprint hashes.
 - Studies are append-only once `done`: add a group or start a new study instead of
   overwriting runs.
-- Bump `Stage(version=...)` when a stage's code changes its results.
+- Design code is fingerprinted automatically (the builder's folder plus the project
+  modules it imports). Data files that code reads are not: list them in the design
+  config's `fingerprint_files` (relative to the builder's folder).
+- Bump `Stage(version=...)` when a stage's code in `pipelines/` changes its results;
+  finished runs are then rerun from that stage on.
+- Don't set `layer_map` in simulation design configs: it changes the design stage's key
+  and reruns meshes and solves for nothing.
+- A failed stage keeps its partial outputs and logs in `<run>/.<stage>.failed/`.
 - Conclusions go in the study README, not only in notebooks.
 - Data retention for `archived` studies: keep `config.yaml`, `meta.json`, `summary.json`,
-  `derived/`, `figures/`; full field outputs (`solve/postpro/paraview`) may be deleted.
+  `derived/`, `figures/`; full field outputs (`palace_solve/postpro/paraview`, `freefem_solve/results`) may be deleted.

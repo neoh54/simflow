@@ -1,0 +1,2 @@
+# Toy mesh: element count scales with 1 / max_size^2.
+max_size: 50.0

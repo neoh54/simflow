@@ -1,8 +1,12 @@
-# Environment this project expects. Shared across projects is fine (e.g. your `zhk` env);
+# Environment this project expects. Shared across projects is fine (e.g. your `fem` env);
 # this file documents it and lets a cluster / colleague recreate it:
-#   conda env create -f environment.yml && pip install -e <path/to/simflow> --no-deps
+#   conda env create -f environment.yml
+#   pip install -e <path/to/simflow> --no-deps
+#   pip install -e <path/to/zeroheliumkit> --no-deps
+# FreeFem++ and Palace are installed separately (system packages / Spack); ZHK finds them
+# on PATH, or set `_executable` in the freefem / palace presets.
 # Refresh from your env with:  conda env export --from-history > environment.yml
-name: zhk
+name: fem
 channels: [conda-forge]
 dependencies:
   - python>=3.11
@@ -12,5 +16,9 @@ dependencies:
   - packaging
   - gmsh
   - python-gmsh
+  - gdstk
+  - shapely
+  - numpy
+  - jsonschema           # Palace config checks
   - jupyterlab
   - matplotlib

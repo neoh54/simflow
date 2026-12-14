@@ -250,7 +250,9 @@ def run_one(run_dir: Path, pipeline: Pipeline | None = None, *, force: tuple[str
                 inputs = {u: run_dir / u for u in st.upstream}
                 summary = st.fn(section, inputs, tmp) or {}
             except Exception:  # noqa: BLE001
-                tb = traceback.format_exc()
+                # errors may name files in the temp folder (e.g. a solver log): point them
+                # at the folder the outputs are kept in
+                tb = traceback.format_exc().replace(str(tmp), str(failed_dir))
                 _remove(failed_dir)       # keep the latest failure's logs and partial outputs
                 tmp.rename(failed_dir)
                 return fail(st, info, tb, failed_dir)

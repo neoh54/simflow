@@ -1,0 +1,23 @@
+# Definition of study {{id}}. Description lives in README.md.
+# A toy study (fake physics, runs anywhere): for learning simflow and for tests.
+# Paths are relative to the project root. Dotted keys address any config value.
+pipeline: pipelines.toy:TOY            # module in this project's pipelines/ folder
+
+base:                                   # one preset per config section
+  geometry: templates/configs/toy/geometry.yaml
+  mesh: templates/configs/toy/mesh.yaml
+  solver: templates/configs/toy/solver.yaml
+
+overrides: {}                           # applied to every run
+
+run_name: "L{geometry.length}"          # readable part of run folder names (optional)
+
+groups:                                 # one group = one logical design variant
+  - label: A_baseline
+    tags: []
+    overrides: {}
+    # base: {geometry: templates/configs/toy/other.yaml}   # swap a whole preset
+    sweep:
+      mode: grid                        # grid = all combinations, zip = lockstep
+      params:
+        geometry.length: [2000, 3000, 4000]

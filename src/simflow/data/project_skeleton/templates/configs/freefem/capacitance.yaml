@@ -1,0 +1,9 @@
+# FreeFEM stage (zeroheliumkit.sim.freefem_solve): capacitance matrix, one FreeFem++
+# process per electrode. Results: C_<row>_<column> in units of eps0*um (1 = 8.854 aF);
+# C_a_b and C_b_a differ on coarse meshes, so check convergence before trusting them.
+dielectric_constants: {DIELECTRIC: 11.7, VACUUM: 1.0, METAL: 1.0}   # every physical volume
+ff_polynomial: 1               # 1 or 2 (P1 / P2 elements)
+extract_opt: []                # field extracts on planes; see ZHK docs
+_timeout: 3600                 # execution details ("_"): never hashed
+# _np: 4                       # default: the cores available (one process per electrode)
+# _executable: /path/to/FreeFem++
