@@ -1,4 +1,6 @@
 # Mesh stage (zeroheliumkit.sim.gmsh_mesh). Layers and anchors by name, from the design.
+# A small, fast example mesh: NOT converged (capacitances move by ~10% between P1 and P2
+# and between refinements). Run a mesh_convergence study before trusting numbers.
 extrude:                       # gmsh volumes, in this order; physical ids follow it
   wafer:  {layer: wafer, z_base: -5, height: 5,   physical_name: DIELECTRIC}
   metal:  {layer: top,   z_base: 0,  height: 0.1, physical_name: METAL}
