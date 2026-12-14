@@ -62,9 +62,11 @@ def stage_key(stage: Stage, cfg: dict, keys: dict[str, str], fingerprint: str | 
 
 def stage_section(cfg_dc, stage: Stage, root: Path):
     """The stage's config section as handed to fn/fingerprint: a copy, plus `_root`
-    (machine-specific, so never written to config.yaml; `_` keys are never hashed)."""
+    (machine-specific, so never written to config.yaml; `_` keys are never hashed):
+    the project root, or <root>/<_source> for a released design reference."""
     sec = OmegaConf.create(to_plain(cfg_dc[stage.section]) if stage.section in cfg_dc else {})
-    sec["_root"] = str(root)
+    # a released design reference builds from the tapeout's frozen source (refs.py)
+    sec["_root"] = str(root / sec["_source"]) if sec.get("_source") else str(root)
     return sec
 
 

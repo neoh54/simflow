@@ -152,13 +152,20 @@ def parse_ref(root: Path, ref: str) -> Ref:
     if not m:
         raise ValueError(f"not a record reference: {ref!r}")
     rid = m["id"]
+    ids = settings(root)["ids"]
     # longest prefix first, so 'CQ-S' isn't taken for a prefix 'CQ-S2'
-    for kind, prefix in sorted(settings(root)["ids"].items(), key=lambda kv: -len(kv[1])):
+    for kind, prefix in sorted(ids.items(), key=lambda kv: -len(kv[1])):
         if rid.startswith(prefix) and rid[len(prefix):].isdigit():
             break
     else:
-        raise ValueError(f"{ref!r}: {rid!r} has none of this project's ID prefixes "
-                         f"{settings(root)['ids']}")
+        # a short ID without the project part: 'D007' for 'CQ-D007' (if only one kind fits)
+        short = re.match(r"^(.*?)(\d+)$", rid)
+        fits = [(k, p) for k, p in ids.items()
+                if short and short[1] and p.endswith(short[1]) and len(p) > len(short[1])]
+        if len(fits) != 1:
+            raise ValueError(f"{ref!r}: {rid!r} has none of this project's ID prefixes {ids}")
+        kind, prefix = fits[0]
+        rid = prefix[:-len(short[1])] + rid
     r = Ref(kind, rid, m["die"], m["placement"], m["variant"])
     if (r.die or r.placement) and kind != "tapeout":
         raise ValueError(f"{ref!r}: dies and placements belong to tapeouts, {rid} is a {kind}")

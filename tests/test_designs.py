@@ -166,7 +166,7 @@ def test_skeleton_example_is_design_001(root):
     assert list(d.variants()) == ["default", "wide_gap"]
     assert d.builder == f"designs/{d.name}/design.py:build"
     preset = (root / "templates" / "configs" / "design" / "example_trap.yaml").read_text()
-    assert f"builder: designs/{d.name}/design.py:build" in preset
+    assert "ref: CQ-D001 " in preset
     assert not (root / "designs" / "_example_trap").exists()
 
 

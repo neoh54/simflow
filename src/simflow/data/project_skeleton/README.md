@@ -52,6 +52,7 @@ tests/                 regression: small known cases through the real pipelines
 | dies for a fab run | `simflow tapeout new "title"` → `tapeouts/<ID>_…/tapeout.yaml` |
 | what goes to the fab | `simflow tapeout release <ID> --note "..."` → `fab/` (package) + `release/` (in git) |
 | a change to a released tapeout | `simflow tapeout fork <ID> "title"` (a released one never changes) |
+| simulate a design / what was fabricated | `design: {ref: D007:wide_gap}` / `design: {ref: T003-A/q1}` in a preset or study |
 | a die frame several tapeouts use | `components/` (builder `"components.frames:frame_std"`) |
 | a cell several designs of this project use | `components/` |
 | a stage or tweak only this project needs | `pipelines/` here |

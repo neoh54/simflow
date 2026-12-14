@@ -74,6 +74,10 @@ doesn't say.
   README. A released tapeout never changes; `fab/` (the GDS sent to the fab) is read-only
   and not in git, so keep `data_root` on backed-up storage. `simflow verify <ID>` checks
   the files; `--rebuild` rebuilds them from `release/source/`.
+- Studies refer to designs by ID: `design: {ref: D007:wide_gap}` (the current code and
+  the variant's params; `params` override single values), or to a released placement:
+  `design: {ref: T003-A/q1}` (the release's frozen code and params, which never change).
+  `ref` can be swept. The resolved run config shows `builder`, `params` and `_ref`.
 - Don't set `layer_map` in simulation design configs: it changes the design stage's key
   and reruns meshes and solves for nothing.
 - A failed stage keeps its partial outputs and logs in `<run>/.<stage>.failed/`.

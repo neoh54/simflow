@@ -30,7 +30,8 @@ def init_project(target: Path, name: str, id_prefix: str = "S", register: bool =
     if example.is_dir():
         folder = new_record(target, "design", example, "example trap")
         shutil.rmtree(example)
-        fill(target / "templates", {"{{example_design}}": folder.relative_to(target).as_posix()})
+        fill(target / "templates", {"{{example_design}}": folder.relative_to(target).as_posix(),
+                                    "{{example_design_id}}": folder.name.split("_")[0]})
     if register:
         register_project(target)
     return target

@@ -1,11 +1,14 @@
-# Design stage (zeroheliumkit.sim.design). The builder is a file, relative to the project
-# root: build(**params) -> Structure. Its files, and the project modules it imports
-# (components/), are fingerprinted: editing them reruns design, mesh and solve.
-# Data files the code reads are not seen; list them in fingerprint_files (relative to the
-# builder's folder).
-builder: {{example_design}}/design.py:build
-params:
-  radius: 2.0      # um
-  gap: 1.0
-  size: 20.0
-# fingerprint_files: [../../components/data/table.csv]
+# Design stage (zeroheliumkit.sim.design), by reference to a design record:
+#   ref: <design ID>[:<variant>]   designs/<ID>_…/design.py with the variant's params from
+#                                  its variants.yaml (default: `default`); `params` below
+#                                  override single values
+#   ref: <tapeout>-<die>/<placement>   instead: exactly what a released tapeout used
+#                                      (its frozen source; no variant or params)
+# simflow turns this into `builder` + `params` when the study is composed: the params are
+# hashed, and the design's code (and the components/ it imports) is fingerprinted, so
+# editing either reruns design, mesh and solve.
+# A builder can also be given directly: builder: designs/<folder>/design.py:build
+ref: {{example_design_id}}          # or "{{example_design_id}}:wide_gap" for another variant
+# params: {radius: 2.5}      # um; studies sweep e.g. design.params.radius
+# Data files the code reads are not seen by the fingerprint; list them (relative to the
+# design's folder, or root:<path>): fingerprint_files: [root:components/data/table.csv]
