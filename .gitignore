@@ -1,3 +1,31 @@
-__pycache__/
-*.ipynb_checkpoints/
+# Other files and folders
+.settings/
+.vscode/
+.pdm-build/
+dist/
+build/
+dev/
+_autosummary/
+
+*data/
+*egg-info/
 *.DS_Store
+*.ipynb_checkpoints
+*.pickle
+*.txt
+*.db
+*.pyc
+*.sh
+*.msh2
+*.gds
+*__pycache__
+  
+# AutoCAD work files
+*.dw*
+*.dxf
+*.bak
+
+# The engine's package data (project skeleton, study types) must stay tracked,
+# despite the generic patterns above (*data/, *.txt, *.sh, ...)
+!src/simflow/data/
+!src/simflow/data/**

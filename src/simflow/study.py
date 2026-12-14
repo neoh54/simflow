@@ -24,12 +24,25 @@ from .project import activate, find_root, settings, studies_dir
 # ------------------------------------------------------------------ pipeline
 @dataclass
 class Stage:
-    """fn(cfg_section, inputs: {upstream: Path}, out: Path) -> dict of scalars | None"""
+    """fn(cfg_section, inputs: {upstream: Path}, out: Path) -> dict of scalars | None
+
+    `fingerprint(cfg_section) -> str`, optional: a hash of inputs the config can't see
+    (e.g. the source files of a design builder). It is mixed into the stage key, so
+    editing those files recomputes the stage. A "module:function" string is resolved
+    after the project is activated. Both fn and fingerprint get the section with `_root`
+    (the project root) added; `_` keys are never hashed."""
     name: str
     fn: Callable
     section: str
     upstream: list[str] = field(default_factory=list)
     version: int = 1   # bump when the stage CODE changes in a way that should invalidate results
+    fingerprint: Callable | str | None = None
+
+    def fingerprint_fn(self) -> Callable | None:
+        if isinstance(self.fingerprint, str):
+            mod, _, attr = self.fingerprint.partition(":")
+            return getattr(importlib.import_module(mod), attr)
+        return self.fingerprint
 
 
 @dataclass

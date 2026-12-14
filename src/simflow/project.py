@@ -6,6 +6,7 @@ study.yaml can say `pipeline: pipelines.eigen:EIGENMODE`.
 """
 from __future__ import annotations
 
+import importlib
 import os
 import sys
 import tomllib
@@ -56,6 +57,27 @@ def _code_paths(root: Path) -> list[Path]:
     return [(root / cp).resolve() for cp in settings(root)["code_paths"]]
 
 
+def purge_project_modules(root: Path) -> list[str]:
+    """Forget modules imported from the project's code_paths (pipelines, components,
+    designs), so the next import reads the files again. Without this, a long-lived process
+    (a notebook kernel) keeps running edited code in its old version while fingerprints,
+    computed from the files, already see the new one. Installed packages and simflow
+    itself are never purged. Returns the purged module names."""
+    paths = [str(p) for p in _code_paths(Path(root).resolve())]
+    purged = []
+    for name, mod in list(sys.modules.items()):
+        f = getattr(mod, "__file__", None) or ""
+        if (not f or name == "simflow" or name.startswith("simflow.")
+                or "site-packages" in f or "dist-packages" in f):
+            continue
+        f = os.path.abspath(f)
+        if any(f.startswith(p + os.sep) for p in paths):
+            del sys.modules[name]
+            purged.append(name)
+    importlib.invalidate_caches()   # files may have changed within the same mtime tick
+    return purged
+
+
 def activate(root: Path) -> None:
     """Make `root` the current project: its code_paths go first on sys.path, and modules
     imported from another project's code (e.g. its own `pipelines`) are unloaded, so two
@@ -65,14 +87,10 @@ def activate(root: Path) -> None:
     if root == _CURRENT:
         return
     if _CURRENT is not None:
-        foreign = [str(p) for p in _code_paths(_CURRENT)]
-        for p in foreign:
+        for p in map(str, _code_paths(_CURRENT)):
             while p in sys.path:
                 sys.path.remove(p)
-        for name, mod in list(sys.modules.items()):
-            f = getattr(mod, "__file__", None) or ""
-            if f and any(f.startswith(p + os.sep) for p in foreign) and "site-packages" not in f:
-                del sys.modules[name]
+        purge_project_modules(_CURRENT)
     for p in reversed(_code_paths(root)):
         sp = str(p)
         while sp in sys.path:

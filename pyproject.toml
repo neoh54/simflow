@@ -22,3 +22,6 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 simflow = ["data/**/*", "data/**/.gitignore", "data/**/.gitkeep"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
